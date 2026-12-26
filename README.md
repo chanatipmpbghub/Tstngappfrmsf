@@ -8,7 +8,7 @@ A trip planner for iPhone and iPad that lives on your Home Screen. You name a tr
 
 ## Put it on your Home Screen
 
-1. Open `https://chanatipmpbghub.github.io/Tstngappfrmsf/` in Safari.
+1. Open `https://chanatipmpbghub.github.io/friendly-planner/` in Safari.
 2. Tap Share. If you don't see it, tap the three dots first.
 3. Choose Add to Home Screen.
 4. Open Friendly Planner from the Home Screen, and make your trips there. The app on the Home Screen and the page in Safari each keep their own trips.
@@ -26,7 +26,7 @@ Each device keeps its own copy of your trips. They do not update each other, so 
 
 Needed once. On GitHub: Settings, Pages, "Deploy from a branch", `main`, `/ (root)`, Save. After a minute or two the address above works.
 
-`https://chanatipmpbghub.github.io/Tstngappfrmsf/check.html` tests whether the free map and search services answer on your device. It is not part of the app.
+`https://chanatipmpbghub.github.io/friendly-planner/check.html` tests whether the free map and search services answer on your device. It is not part of the app.
 
 ## More
 
