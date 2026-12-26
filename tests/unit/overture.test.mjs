@@ -135,3 +135,10 @@ test('each kind takes what belongs to it', () => {
   assert.ok(fits('temples', 'cultural_and_historic>place_of_worship>buddhist_place_of_worship'));
   assert.ok(fits('nature', 'geographic_entities>water_feature>waterfall'));
 });
+
+test('how well known a place is comes along: its own page, phone and social pages', async () => {
+  const w = web(archive([cafe('Alone', 14.543, 101.386), { ...cafe('Known', 14.5431, 101.386), websites: '["https://a.example/"]', phones: '["+66"]', socials: '["https://b.example/"]' }])), all = [];
+  const { places } = await overture(boxAround(MUSI, 1), { ...w.opts, onAll: l => all.push(l.length) });
+  assert.deepEqual(places.map(p => [p.name, p.known]).sort(), [['Alone', 0], ['Known', 3]]);
+  assert.equal(all.at(-1), 2, 'every place is told, for the map');
+});

@@ -1,5 +1,16 @@
 # Changes
 
+## 1.2.0
+
+A map like the ones you know, and names are looked for near you.
+
+- Search for a name ("Kirimaya") and the map stays near your city. Places with that name in other countries only come with "Look farther away", or when there is nothing near.
+- A name is found up to 25 km around, in any order of words, with or without the name of the city: "Midwinter Khaoyai" and "Midwinter Green" both find both.
+- The map shows all known places by itself, on every screen: restaurants, cafés, hotels, sights, temples, shops. The best known come first, and zooming in shows more. Tap one to add it.
+- New map colours, close to Apple Maps and Google Maps: green parks and forests, blue water, yellow main roads, road numbers, buildings, mountain names. Light and dark.
+- Well-known places come first in the lists. Where there are few sights in the middle, Explore looks further.
+- Changing between light and dark no longer loads the map again.
+
 ## 1.1.0
 
 Many more places, and Explore follows the map.

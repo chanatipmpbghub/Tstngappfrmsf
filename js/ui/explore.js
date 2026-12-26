@@ -4,6 +4,7 @@ import { boxAround, middle } from '../services/archive.js';
 import { BUTTONS, KINDS, kindOf } from '../services/kinds.js';
 import { placesAround, placesIn, search } from '../services/places.js';
 import { asking } from '../services/online.js';
+import { keep } from './around.js';
 import { h, button } from './dom.js';
 import { icon } from './icons.js';
 import { addToDay, foundButtons, nearWords, openFound } from './found.js';
@@ -19,10 +20,12 @@ const WIDEST = 25;             // km from the middle, when the map shows a whole
 
 /**
  * What is asked, kept while you look at other screens. spot: a city. box: a part of the map, once a hand moved it, and view: all of that map.
- * words: what was typed. now: the newest answer { key, kind: 'loading'|'found'|'failed', places, partial, all, box, why }.
+ * words: what was typed. far: a name is looked for in the whole world. at: the part of the map shown last. now: the newest answer { key, kind: 'loading'|'found'|'failed', places, partial, all, box, why }.
  */
 let state = { trip: null }, top, rest, input;
 
+/** Forgets what belongs to one question: the length of the list, and looking farther away. */
+const FRESH = { most: STEP, far: false };
 const asked = () => state.words ? kindOf(state.words) : state.kind; // null: a name
 
 export function render() {
@@ -44,13 +47,17 @@ export function render() {
   ].filter(Boolean));
   if (at) rest.querySelector('.filters').scrollLeft = at;
 
+  // a name: the part of the map with the best answers, and until they are there what is on screen now
+  state.at = state.view ?? (kind ? state.box ?? now.box : now.view) ?? (kind ? null : state.at) ?? boxAround(state.spot, 6);
+  const place = state.box ? 'this part of the map' : state.spot.name, name = !kind && now.kind === 'found' && `“${state.words}”`;
+
   return {
     top,
     map: {
       points: [...v.days.find(d => d === day).rows.filter(r => r.kind === 'stop').map(r => app.trip.items.find(i => i.id === r.itemId)).map(i => ({ id: i.id, name: i.place.name + ', Day ' + day.number, lat: i.place.lat, lon: i.place.lon, colour, faded: true })),
         ...shown.map((p, i) => ({ id: p.id, n: i + 1, name: p.name, lat: p.lat, lon: p.lon, colour }))],
       lines: [], places: all.slice(state.most),
-      ...(kind || state.view ? { view: state.view ?? state.box ?? now.box ?? boxAround(state.spot, 6) } : { aim: { lat: state.spot.lat, lon: state.spot.lon, zoom: 12 } }),
+      view: state.at,
       onTap: id => { const p = all.find(x => x.id === id); if (p) show(p); },
       onMove: moved
     },
@@ -60,9 +67,10 @@ export function render() {
       busy && !all.length && waiting(4),
       now.kind === 'failed' && failure(now.why, again),
       now.kind === 'found' && !all.length && h('p', { class: 'card pad' }, state.words && !kind ? `Nothing found for “${state.words}”.` : state.box ? 'Nothing found in this part of the map. Move the map, or zoom out.' : `Nothing found around ${state.spot.name}. Move the map to look somewhere else.`),
-      all.length > 0 && h('p', { class: 'quiet', role: 'status' }, busy ? 'Looking in this part of the map…' : countWords(all.length, kind), now.more ? ' Still looking…' : !busy && now.all === false && ' There is more here: zoom in to see it.'),
+      all.length > 0 && h('p', { class: 'quiet', role: 'status' }, busy ? 'Looking in this part of the map…' : name ? nameWords(all.length, now, name, place) : countWords(all.length), now.more ? ' Still looking…' : !busy && now.all === false && ' There is more here: zoom in to see it.'),
       shown.map((p, i) => card(p, i + 1, colour)),
       left > 0 && button('More places', () => { state.most += STEP; app.emit(); }, { kind: 'soft' }, `Show ${Math.min(STEP, left)} more`),
+      name && !now.far && left <= 0 && button('Look farther away', () => { state.far = true; app.emit(); }, { kind: 'soft' }),
       button('Add it myself', addOwn, { kind: 'soft' }, icon('plus'), 'Add it myself'),
       now.partial && h('p', { class: 'quiet' }, 'Some places may be missing, because one of the sources isn’t answering.'),
       shown.length > 0 && h('p', { class: 'quiet' }, 'Places come from Wikipedia, OpenStreetMap and Overture Maps. Check opening hours before you go.')
@@ -70,7 +78,9 @@ export function render() {
   };
 }
 
-const countWords = (n, kind) => `${n >= 300 ? 'The best 300' : n} ${n === 1 ? 'place' : 'places'} ${kind ? state.box ? 'in this part of the map' : 'around ' + state.spot.name : `for “${state.words}”`}.`;
+const places = n => `${n >= 300 ? 'The best 300' : n} ${n === 1 ? 'place' : 'places'}`;
+const countWords = n => `${places(n)} ${state.box ? 'in this part of the map' : 'around ' + state.spot.name}.`;
+const nameWords = (n, { near, far }, name, place) => !far ? `${places(n)} for ${name} near ${place}.` : near ? `${places(n)} for ${name}, ${near} of them near ${place}.` : `Nothing near ${place} is called ${name}. ${n === 1 ? 'This is' : 'These are'} farther away.`;
 
 export const cityFirst = () => h('div', { class: 'card pad stack center' }, h('h2', {}, 'Add a city first'), h('p', { class: 'quiet' }, 'Then the app can show places around it.'), button('Go to Cities', () => app.goTrip('cities'), { kind: 'main' }));
 
@@ -78,7 +88,7 @@ function begin() {
   state.now?.stop?.abort();
   clearTimeout(state.timer);
   clearTimeout(state.still);
-  state = { trip: app.trip.id, spot: null, kind: BUTTONS[0], words: '', box: null, view: null, most: STEP, now: { key: null } };
+  state = { trip: app.trip.id, spot: null, kind: BUTTONS[0], words: '', box: null, view: null, at: null, ...FRESH, now: { key: null } };
   rest = h('div', { class: 'stack' });
   const search = searchBox('Search', typed);
   input = search.querySelector('input');
@@ -86,19 +96,19 @@ function begin() {
 }
 
 /** Looks around a city again. */
-function goTo(spot) { clearTimeout(state.still); Object.assign(state, { spot, box: null, view: null, most: STEP }); }
+function goTo(spot) { clearTimeout(state.still); Object.assign(state, { spot, box: null, view: null, at: null, ...FRESH }); }
 
 /** One of the buttons for a kind. */
 function pick(kind) {
   input.value = '';
-  Object.assign(state, { kind, words: '', most: STEP });
+  Object.assign(state, { kind, words: '', ...FRESH });
   app.emit();
 }
 
 function typed(text) {
   const words = text.trim().replace(/\s+/g, ' '), next = words.length < 2 ? '' : words;
   if (next === state.words) return;
-  Object.assign(state, { words: next, most: STEP, wait: TYPED });
+  Object.assign(state, { words: next, ...FRESH, wait: TYPED });
   if (next && !kindOf(next)) state.view = null; // the results decide what the map shows
   app.emit();
 }
@@ -111,7 +121,7 @@ function moved(view) {
   state.still = setTimeout(() => {
     state.box = { south: n(Math.max(view.south, widest.south)), west: n(Math.max(view.west, widest.west)), north: n(Math.min(view.north, widest.north)), east: n(Math.min(view.east, widest.east)) };
     state.part = widest.north < view.north || widest.east < view.east;
-    state.most = STEP;
+    Object.assign(state, FRESH);
     if (app.route.screen === 'explore' && app.trip?.id === state.trip) app.emit();
   }, MOVED);
 }
@@ -124,17 +134,17 @@ function spotsFor(v, day) {
 
 /** Asks what the screen is about, once for each question. */
 function look() {
-  const { spot, box, words } = state, kind = asked(), name = kind ? '' : words, about = JSON.stringify([kind, name]), key = about + JSON.stringify(box ?? [spot.lat, spot.lon]);
+  const { spot, box, words } = state, kind = asked(), name = kind ? '' : words, about = JSON.stringify([kind, name]) + (state.far && name ? ' far' : ''), key = about + JSON.stringify(box ?? [spot.lat, spot.lon]);
   const before = state.now, back = before.kind === 'failed' && before.why === 'offline' && app.online;
   if (before.key === key && !back) return;
   before.stop?.abort();
   clearTimeout(state.timer);
   const stop = new AbortController(), mine = state.now = { key, about, stop, kind: 'loading', places: before.about === about && !back ? before.places : undefined };
   const tell = more => { if (state.now === mine) { Object.assign(mine, more); app.emit(); } };
-  const found = (r, more = false) => tell({ kind: 'found', more, places: settled(mine.fresh ? mine.places : null, mine.places, r.places), box: r.box, partial: r.partial, all: r.all !== false && !(box && state.part), fresh: true });
+  const found = (r, more = false) => tell({ kind: 'found', more, places: settled(mine.fresh ? mine.places : null, mine.places, r.places), box: r.box, view: r.view, near: r.near, far: r.far, partial: r.partial, all: r.all !== false && !(box && state.part), fresh: true });
   const ask = () => {
-    const opts = { ...asking(stop.signal), onPart: r => found(r, true) };
-    (name ? search(name, box ? { ...middle(box), box } : spot, opts) : box ? placesIn(box, kind, opts) : placesAround(spot, kind, opts))
+    const opts = { ...asking(stop.signal), onPart: r => found(r, true), onAll: l => { if (state.now === mine) keep(l); } };
+    (name ? search(name, box ? { ...middle(box), box, name: spot.name } : spot, { ...opts, far: state.far }) : box ? placesIn(box, kind, opts) : placesAround(spot, kind, opts))
       .then(r => found(r), e => { if (e.name !== 'AbortError') tell({ kind: 'failed', why: e.kind ?? 'bad', places: undefined }); });
   };
   state.timer = setTimeout(ask, state.wait ?? 0);

@@ -12,7 +12,8 @@ const AT_ONCE = 4;
 const KEEP = 3000;         // places of one square, the most certain first
 const SURE = 0.5;
 const USEFUL = /^(food_and_drink|lodging|cultural_and_historic|arts_and_entertainment|sports_and_recreation|geographic_entities|shopping|travel_and_transportation|services_and_business>agricultural_service>farm|lifestyle_services)/;
-const WANTED = ['@name', 'names', 'confidence', 'taxonomy', 'addresses', 'operating_status'];
+const WANTED = ['@name', 'names', 'confidence', 'taxonomy', 'addresses', 'operating_status', 'websites', 'phones', 'socials', 'emails'];
+const PAGES = WANTED.slice(-4);
 
 const bad = e => { if (e instanceof ServiceError || e?.name === 'AbortError') throw e; throw new ServiceError('bad', e?.message); };
 
@@ -37,7 +38,7 @@ function remembered(key, make) {
 
 const json = s => { try { return JSON.parse(s); } catch { return null; } };
 
-/** What the app keeps of a square: [name, local name, lat, lon, path of kinds, how certain, address]. */
+/** What the app keeps of a square: [name, local name, lat, lon, path of kinds, how certain, address, how many ways there are to reach it: a sign of how well known it is]. */
 function compact(points) {
   const out = [];
   for (const p of points) {
@@ -45,27 +46,27 @@ function compact(points) {
     const path = json(p.taxonomy)?.hierarchy?.join('>') ?? '';
     if (path && !USEFUL.test(path)) continue;
     const name = p['@name'], english = p.names?.includes('"common"') ? json(p.names)?.common?.en : null, a = json(p.addresses)?.[0], where = [a?.freeform, a?.locality].filter(Boolean).filter((x, i, l) => x !== name && !l.slice(0, i).some(y => y.includes(x)));
-    out.push([english || name, english && english !== name ? name : null, +p.lat.toFixed(6), +p.lon.toFixed(6), path, +p.confidence.toFixed(2), where.join(', ') || null]);
+    out.push([english || name, english && english !== name ? name : null, +p.lat.toFixed(6), +p.lon.toFixed(6), path, +p.confidence.toFixed(2), where.join(', ') || null, PAGES.filter(k => p[k]).length]);
   }
   return out.sort((a, b) => b[5] - a[5]).slice(0, KEEP);
 }
 
-const open = ([name, local, lat, lon, path, sure, address]) => ({ name, local, lat, lon, path, sure, address });
+const open = ([name, local, lat, lon, path, sure, address, known]) => ({ name, local, lat, lon, path, sure, address, known });
 
 /**
  * The places in a box, from the middle outwards.
  * @param {import('./archive.js').Box} box
- * @param {object} [opts] As for ask(), and onPart(places), called as squares arrive
- * @returns {Promise<{ places: { name, local, lat, lon, path, sure, address }[], all: boolean }>} all: the whole box was read
+ * @param {object} [opts] As for ask(), onPart(places), called as squares arrive, and onAll(places), called then and also at the end
+ * @returns {Promise<{ places: { name, local, lat, lon, path, sure, address, known }[], all: boolean }>} all: the whole box was read
  */
-export async function overture(box, { onPart, most = MOST_BYTES, ...opts } = {}) {
-  const { tiles, all } = tilesOf(box, MOST_SQUARES), have = new Map(), sizes = new Map(), now = (opts.now ?? Date.now)(), nameOf = t => `overture:${ZOOM}/${t.x}/${t.y}`;
-  const result = done => ({ places: tiles.flatMap(t => have.get(t) ?? []).map(open), all: done });
+export async function overture(box, { onPart, onAll, most = MOST_BYTES, ...opts } = {}) {
+  const { tiles, all } = tilesOf(box, MOST_SQUARES), have = new Map(), sizes = new Map(), now = (opts.now ?? Date.now)(), nameOf = t => `overture2:${ZOOM}/${t.x}/${t.y}`;
+  const result = done => { const places = tiles.flatMap(t => have.get(t) ?? []).map(open); onAll?.(places); return { places, all: done }; }, tell = onPart || onAll ? () => { const { places } = result(false); onPart?.(places); } : () => {};
   const saved = await (async c => c?.all ? c.all(tiles.map(nameOf)) : Promise.all(tiles.map(t => c?.get(nameOf(t)))))(opts.cache).catch(() => []);
   tiles.forEach((t, i) => { const s = saved[i]; if (s && now - s.at < 30 * 864e5) { have.set(t, s.data); sizes.set(t, s.size); } });
   const missing = tiles.filter(t => !have.has(t));
   if (!missing.length) return result(all);
-  if (have.size) onPart?.(result(false).places);
+  if (have.size) tell();
 
   /** @param {[tile, data, size][]} list */
   const keep = async list => {
@@ -106,7 +107,7 @@ export async function overture(box, { onPart, most = MOST_BYTES, ...opts } = {})
         const squares = [];
         for (const { t, from, length } of r.parts) squares.push([t, compact(pointsIn(await unzip(bytes.subarray(from - r.from, from - r.from + length)), 'place', t, WANTED)), length]);
         await keep(squares);
-        if (runs.length) onPart?.(result(false).places);
+        if (runs.length) tell();
       }
     }));
     return result(all && !enough);
