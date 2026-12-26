@@ -127,7 +127,8 @@ function around(places) {
   if (!places.length) return null;
   const lat = places.map(p => p.lat), lon = places.map(p => p.lon), [south, north, west, east] = [Math.min(...lat), Math.max(...lat), Math.min(...lon), Math.max(...lon)];
   const up = Math.max(0.008, (north - south) * 0.12), side = Math.max(0.008, (east - west) * 0.12);
-  return { south: south - up, west: west - side, north: north + up, east: east + side };
+  return { south: south - 2 * up, // the credits of the map are below
+    west: west - side, north: north + up, east: east + side };
 }
 
 /** Places with a name: those near the city or the part of the map on screen. Only when there are none, or when asked, also farther away. */

@@ -16,7 +16,8 @@ const FINGER = 16; // how far from a small place a tap may be, in points
 const FIRST = ['attraction museum art_gallery castle monument zoo aquarium amusement_park theatre', 'place_of_worship park garden stadium music cinema campsite picnic_site swimming harbor ferry_terminal railway'].map(l => l.split(' '));
 const MORE = 'cafe restaurant bar beer ice_cream bakery fast_food lodging golf'.split(' ');
 const CLOSE = 'grocery shop clothing_store gift alcohol_shop hospital pharmacy library'.split(' ');
-const KNOWN_FROM = 10; // the zoom from which known places are shown
+const CREDITS = 5000; // how long the credits stay open on a small map, in milliseconds
+const KNOWN_FROM = 9; // the zoom from which known places are shown
 
 let library;
 let planet; // what the map service said about its squares
@@ -156,6 +157,7 @@ export function createMap({ onTap, onPlace, onMove, onView, onMode, patience = 8
         drawnKnown = '';
         paint();
         onView?.(onScreen(), map.getZoom());
+        setTimeout(() => live.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'), CREDITS);
         onMode?.('live');
       });
     } catch (e) { fail(e); }

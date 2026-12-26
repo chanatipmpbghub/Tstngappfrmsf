@@ -3,11 +3,11 @@ import { KINDS } from './kinds.js';
 import { plain } from './places.js';
 import { km } from '../schedule/travel.js';
 
-const FARTHEST = 10, CLOSEST = 18; // zooms
+const FARTHEST = 9, CLOSEST = 18; // zooms
 const is = (...kinds) => p => kinds.some(k => KINDS[k].test(p));
 /** [what it is, how much it counts, the zoom it shows from]. The first that fits. What fits nothing (offices, garages…) is not for a trip. */
 const CLASSES = [
-  [is('groceries'), 0, 16],
+  [is('groceries'), 0, 16], [p => />art_gallery/.test(p.path), 1.8, 12],
   [is('sights', 'nature', 'museums', 'viewpoints', 'beaches', 'waterfalls'), 3, FARTHEST],
   [is('parks', 'markets'), 2.5, 11], [is('temples'), 2.2, 11],
   [p => /shopping_mall|department_store|>airport$|train_station/.test(p.path), 2, 11],
@@ -15,7 +15,7 @@ const CLASSES = [
   [p => /^food_and_drink|^arts_and_entertainment|^cultural_and_historic|^geographic_entities|agricultural_service>farm/.test(p.path), 1.2, 12],
   [is('shopping'), 0.5, 15], [p => /^shopping/.test(p.path), 0, 16]
 ];
-const room = z => z < 14 ? 52 : 38; // points between two places
+const room = z => z < 12 ? 46 : z < 14 ? 34 : 30; // points between two places
 
 /**
  * @param {{ name, lat, lon, path, sure: number, known?: number }[]} places As overture() gives them

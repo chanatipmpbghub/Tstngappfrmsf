@@ -16,6 +16,8 @@
 - `js/store`: saving on the device, earlier versions, the backup file.
 - `js/services`: one small part for each outside service. All requests go through `net.js`.
 - Finding places: `places.js` puts Overture Maps, OpenStreetMap (Overpass, Photon) and Wikipedia together. `kinds.js` is the one table of kinds: the words people type in English and Thai, and what each source calls them. `overture.js` reads the squares it needs out of one 20 GB file (through `archive.js`), from the middle outwards, at most 6 MB for one look, and keeps them for 30 days. Only the newest two months of that file exist, so its name is always asked first.
+- A name is looked for within 60 km first (`named()` in `places.js`); the rest of the world only on request or when nothing is near, and the map never zooms out to it.
+- The map: `map-style.js` is our own look (light and dark) for the free squares of OpenFreeMap. `notable.js` decides which known places show at which zoom, `around.js` reads them for the part on screen. Google's and Apple's own maps need a paid or registered account and a key, so they are only opened by their buttons.
 - Explore (`explore.js`) asks one question at a time: a kind or a name, around a city or in the part of the map a hand moved to. The map never moves by itself after a hand moved it.
 - `js/ui`: one file per screen. Every screen draws from the same calculated view. A form that changes saved things wraps its `onSave` in `guarded()`, so it never overwrites another window.
 - A printed time with `tz: null` is local time at a place whose time zone is not known yet. `shift: 1` on a locked time means after midnight, still part of the day before.

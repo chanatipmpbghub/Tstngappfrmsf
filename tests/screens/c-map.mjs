@@ -141,6 +141,18 @@ export default {
     assert.deepEqual([x.name, x.category, x.what, x.source, Math.abs(x.lat - middle.lat) < 0.001, Math.abs(x.lon - middle.lon) < 0.001], ['Blue Bottle', 'Food', 'Café', 'osm', true, true]);
   },
 
+  async 'on a small map the credits fold into their button by themselves'(w) {
+    const p = await mapPage(w);
+    await p.mode('live');
+    await p.see(/OpenStreetMap/);
+    const wide = await p.page.evaluate(() => document.querySelector('.map-live').clientWidth >= 500);
+    await p.page.waitForTimeout(5600);
+    assert.equal(await p.page.locator('.maplibregl-ctrl-attrib-inner').isVisible(), wide, 'a wide map has room for them');
+    if (wide) return;
+    await p.page.locator('.maplibregl-ctrl-attrib-button').click();
+    await p.see(/OpenStreetMap/);
+  },
+
   async 'known places are on the map, once, and can be tapped'(w) {
     const square = layer('poi', [[{ name: 'Wat Nong', 'name:en': 'Nong Temple', class: 'place_of_worship', subclass: 'buddhist', rank: 1 }, { px: 0.5, py: 0.5 }]]);
     w.net.answers.push([/planet\/x\//, square]);

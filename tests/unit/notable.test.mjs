@@ -20,6 +20,11 @@ test('sights before food, and shops of a chain or services only from close by', 
   assert.equal(z.Tyres, undefined, 'a tyre shop is not for a trip');
 });
 
+test('a museum comes before a small gallery', () => {
+  const z = from(notable([at('Gallery', 14.6, 101.4, 'arts_and_entertainment>art_gallery', { known: 2 }), at('Museum', 14.6001, 101.4, 'arts_and_entertainment>museum>history_museum', { known: 1 })]));
+  assert.ok(z.Museum < z.Gallery, JSON.stringify(z));
+});
+
 test('at each zoom the places have room', () => {
   const many = Array.from({ length: 3000 }, (_, i) => at('P' + i, 14.4 + (i % 60) * 0.003, 101.3 + Math.floor(i / 60) * 0.003, EAT, { sure: 0.5 + (i * 7 % 50) / 100 }));
   const list = notable(many), px = (p, z) => { const s = 512 * 2 ** z; return [(p.lon + 180) / 360 * s, (0.5 - Math.asinh(Math.tan(p.lat * Math.PI / 180)) / 2 / Math.PI) * s]; };

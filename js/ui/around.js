@@ -7,7 +7,7 @@ import { asking } from '../services/online.js';
 const STILL = 600;    // how long the map must stand still, in milliseconds
 const FROM = 11;      // the zoom from which places are shown
 const WIDEST = 15;    // km from the middle
-const MOST = 3e6;     // bytes for one look
+const MOST = 6e6;     // bytes for one look; only a large city has that much
 let places = [], key = '', timer, stop = null;
 
 /** What the map shows now. */
