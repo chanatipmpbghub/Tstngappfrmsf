@@ -228,13 +228,13 @@ export default {
     const p = await w.newPage();
     await p.seed([japan()]);
     let come;
-    w.net.answers.push([/styles\/positron/, () => new Promise(r => { come = r; })]);
+    w.net.answers.push([/planet$/, () => new Promise(r => { come = r; })]);
     await p.open('#/t/trip/explore');
     await p.tap('Add it myself');
     await p.fill('Name', 'Café');
     await p.tap('Save');
     await p.see('The map is still on its way. Wait a moment, then save again.');
-    w.net.answers.unshift([/styles\/positron/, null]);
+    w.net.answers.unshift([/planet$/, null]);
     come(null);
     await p.see('No street map right now, so it goes in the middle of Tokyo. You can move it later.');
     await p.tap('Save');

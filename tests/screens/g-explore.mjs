@@ -124,9 +124,8 @@ export default {
   },
 
   async 'a place on the map of a day can be tapped and added'(w) {
-    const style = JSON.stringify({ version: 8, name: 'x', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EDEBE4' } }] });
     const grid = Array.from({ length: 144 }, (_, i) => [{ name: 'Tiny Temple', class: 'place_of_worship', subclass: 'buddhist', rank: 1 }, { px: (i % 12 + 0.5) / 12, py: (Math.floor(i / 12) + 0.5) / 12 }]);
-    w.net.answers.push([/styles\/positron/, style], [/planet\/x\//, layer('poi', grid)]);
+    w.net.answers.push([/planet\/x\//, layer('poi', grid)]);
     const p = await open(w, { ...japan(), items: japan().items.filter(i => i.id === 'senso') }, 'day/d1');
     await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
     const box = await p.page.locator('.map-live').first().boundingBox();
@@ -135,6 +134,20 @@ export default {
     await p.tap('Add to Day 1');
     await p.see('Tiny Temple added to Day 1.');
     assert.equal((await p.saved('trip')).items.at(-1).place.source, 'osm');
+  },
+
+  async 'the map of a day shows the known places around it'(w) {
+    const grid = Array.from({ length: 49 }, (_, i) => ({ name: 'Midwinter ' + i, lat: 35.7148 + (i % 7 - 3) * 0.002, lon: 139.7967 + (Math.floor(i / 7) - 3) * 0.002, path: 'food_and_drink>restaurant' }));
+    w.net.answers.push(places(grid));
+    const p = await open(w, { ...japan(), items: japan().items.filter(i => i.id === 'senso') }, 'day/d1');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    const box = await p.page.locator('.map-live').first().boundingBox();
+    let n = 0;
+    await p.until(async () => { n++; await p.page.mouse.click(box.x + box.width * (0.2 + n % 5 * 0.03), box.y + box.height * (0.3 + n % 7 * 0.03)); return p.page.locator('dialog').count(); }, 'a panel about a restaurant');
+    await p.see('Restaurant', { exact: false });
+    await p.tap('Add to Day 1');
+    await p.until(async () => (await p.saved('trip')).items.length === 2, 'it is saved');
+    assert.equal((await p.saved('trip')).items.at(-1).place.source, 'overture');
   },
 
   async 'the open file is down: the other sources still answer'(w) {
@@ -168,6 +181,35 @@ export default {
     assert.equal(await p.button('Kyoto').getAttribute('aria-pressed'), 'true');
     await p.tap('Hakone');
     await p.until(() => w.net.asked.some(u => /wikipedia.*ggscoord=35\.2324\|139\.1069/.test(u)), 'places near Hakone are asked');
+  },
+
+  async 'a name is looked for near the city, and the map stays there'(w) {
+    const near = answer('Kirimaya Resort', 'Kirimaya Condo'), world = JSON.stringify({ features: [...JSON.parse(near).features, feature('Kirimaya', 9.9, -10.7), feature('Kiripaka', -35.6, 174.4)] });
+    w.net.answers.push([/photon.*bbox/, near], [/photon/, world]);
+    const p = await open(w);
+    await p.see('Sensō-ji');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    await p.page.getByLabel('Search in Tokyo').fill('Kirimaya');
+    await p.see('2 places for “Kirimaya” near Tokyo.', { exact: false });
+    assert.deepEqual(await found(p), ['1, Kirimaya Resort', '2, Kirimaya Condo']);
+    const apart = () => p.page.evaluate(() => { const [a, b] = ['Kirimaya Resort', 'Kirimaya Condo'].map(n => document.querySelector(`.pin[aria-label$="${n}"]`).getBoundingClientRect()); return Math.hypot(a.x - b.x, a.y - b.y); });
+    assert.ok(await apart() > 40, 'the two are 1 km apart, and that can be seen: ' + await apart());
+    await p.shot('explore-name');
+    await p.tap('Look farther away');
+    await p.see('4 places for “Kirimaya”, 2 of them near Tokyo.', { exact: false });
+    assert.ok(await apart() > 40, 'the map did not zoom out to the world: ' + await apart());
+    assert.equal(await p.page.getByRole('button', { name: 'Look farther away' }).count(), 0);
+  },
+
+  async 'a name that is only far away says so, and the map stays at the city'(w) {
+    w.net.answers.push([/photon.*bbox/, '{"features":[]}'], [/photon/, JSON.stringify({ features: [feature('Kirimaya', 9.9, -10.7)] })], [/wikipedia.*gsrsearch/, '{"query":{"pages":[]}}']);
+    const p = await open(w);
+    await p.see('Sensō-ji');
+    await p.page.getByLabel('Search in Tokyo').fill('Kirimaya');
+    await p.see('Nothing near Tokyo is called “Kirimaya”. This is farther away.', { exact: false });
+    assert.deepEqual(await found(p), ['1, Kirimaya']);
+    const box = await p.page.locator('.map-frame').first().boundingBox(), x = (await p.page.locator('.pin.faded').first().boundingBox()).x;
+    assert.ok(x > box.x && x < box.x + box.width, 'the stops of the day are still on screen');
   },
 
   async 'search waits until you stop typing and asks once'(w) {

@@ -33,8 +33,9 @@ export function categoryOf(tags, description) {
 
 const TOWNS = ['place:city', 'place:town', 'place:village', 'place:island', 'boundary:national_park', 'leisure:nature_reserve'];
 
+/** opts.within: only in this part of the map */
 export async function searchPhoton(q, near, opts = {}) {
-  const at = near ? { lat: near.lat, lon: near.lon } : {}, only = opts.towns ? TOWNS.map(t => '&osm_tag=' + t).join('') : '';
+  const at = { ...(near && { lat: near.lat, lon: near.lon }), ...(opts.within && { bbox: ['west', 'south', 'east', 'north'].map(k => +opts.within[k].toFixed(3)).join() }) }, only = opts.towns ? TOWNS.map(t => '&osm_tag=' + t).join('') : '';
   const d = await ask('photon', link('https://photon.komoot.io/api/', { q, limit: near && !opts.towns ? 20 : 8, lang: 'en', ...at }) + only, opts);
   if (!Array.isArray(d?.features)) throw new ServiceError('bad');
   return d.features.filter(f => f.properties?.name && f.geometry?.coordinates).map(({ properties: p, geometry }) => place({
@@ -63,15 +64,15 @@ const fromArticle = opts => p => place({
 }, opts, { words: subject(p.description ?? ''), weight: 4 + Math.log2(p.length || 1) * 0.75 }); // a long article: well known
 
 export async function searchWikipedia(q, near, opts = {}) {
-  const where = near ? ` nearcoord:30km,${near.lat},${near.lon}` : '';
+  const where = near && opts.within ? ` nearcoord:${CLOSE}km,${near.lat},${near.lon}` : '';
   const pages = await wikipedia({ generator: 'search', gsrsearch: q + where, gsrlimit: 8, prop: 'coordinates|description' }, opts);
   return pages.sort((a, b) => a.index - b.index).map(fromArticle(opts));
 }
 
-/** Names in the open file, in a part of the map. */
-async function searchOverture(q, box, opts) {
-  const wanted = plain(q), { places } = await overture(box, { ...opts, most: 2.5e6, onPart: undefined });
-  return places.filter(p => plain(p.name).includes(wanted) || plain(p.local).includes(wanted)).slice(0, 60).map(fromOverture(opts));
+/** Names in the open file around a point. */
+async function fileNames(at, fits, opts) {
+  const { places } = await overture(boxAround(at, 25), { ...opts, onPart: undefined });
+  return places.filter(p => fits(p) > 0).slice(0, 60).map(fromOverture(opts));
 }
 
 /** Which service is asked first when searching by name. The next one is asked when it is down or finds nothing. */
@@ -98,19 +99,56 @@ async function byName(q, near, opts) {
 /**
  * Finds what the person typed: every place of a kind ("cafe", "วัด"), or places with that name.
  * @param {{ lat, lon, box?: object }|null} near box: the part of the map to look in
- * @param {object} opts As for ask(), and `towns` to find only cities, towns, islands and national parks
- * @returns {Promise<{ places, from, kind?: string, partial?: boolean, all?: boolean, box?: object }>}
+ * @param {object} opts As for ask(), `towns` to find only cities, towns, islands and national parks, and `far` to look for a name in the whole world too
+ * @returns {Promise<{ places, from, kind?: string, partial?: boolean, all?: boolean, box?: object, near?: number, far?: boolean, view?: object|null }>}
+ *   For a name, near: how many are near. far: the whole world was asked. view: the part of the map with the best answers, or null when they are too far away
  */
 export async function search(q, near, opts = {}) {
   if (opts.towns || typeof near?.lat !== 'number') return byName(q, near?.lat === null ? null : near, opts);
   const kind = kindOf(q);
   if (kind) return { ...await (near.box ? placesIn(near.box, kind, opts) : placesAround(near, kind, opts)), from: 'kind', kind };
-  const box = near.box ?? boxAround(near, 10), [named, file] = await Promise.allSettled([byName(q, near, opts), searchOverture(q, box, opts)]);
+  return named(q, near, opts);
+}
+
+const CLOSE = 60, NEXT_TOWN = 300; // km
+const FILLER = /^(at|in|the|near|of|ที่|ใกล้)$/;
+
+/** How well a place fits what was typed: 4 the same name, 3 a name with these words, 2 the same without the name of the city ("Midwinter Khaoyai"), 1 the words are in its address, 0 only alike. A name that starts so comes first. */
+function fitting(q, city) {
+  const whole = plain(q), words = q.split(/[\s,]+/).filter(w => !FILLER.test(w.toLowerCase())).map(plain).filter(Boolean), own = words.filter(w => w.length < 3 || !plain(city).includes(w));
+  return p => {
+    const l = [p.name, p.local].map(plain), text = l.join(' '), all = (w, t) => w.length > 0 && w.every(x => t.includes(x)), first = l.some(n => own.some(w => n.startsWith(w))) ? 0.5 : 0;
+    return l.includes(whole) ? 4 : l.some(n => n.includes(whole)) || all(words, text) ? 3 + first : all(own, text) ? 2 + first : all(own, text + ' ' + plain(p.address)) ? 1 : 0;
+  };
+}
+
+/** The part of the map that shows these places, not closer than a few streets. */
+function around(places) {
+  if (!places.length) return null;
+  const lat = places.map(p => p.lat), lon = places.map(p => p.lon), [south, north, west, east] = [Math.min(...lat), Math.max(...lat), Math.min(...lon), Math.max(...lon)];
+  const up = Math.max(0.008, (north - south) * 0.12), side = Math.max(0.008, (east - west) * 0.12);
+  return { south: south - up, west: west - side, north: north + up, east: east + side };
+}
+
+/** Places with a name: those near the city or the part of the map on screen. Only when there are none, or when asked, also farther away. */
+async function named(q, near, opts) {
+  const at = { lat: near.lat, lon: near.lon }, within = boxAround(at, CLOSE), fits = fitting(q, near.name ?? '');
+  const answers = await Promise.allSettled([byName(q, at, { ...opts, within }), fileNames(at, fits, opts)]);
   opts.signal?.throwIfAborted();
-  if (named.status === 'rejected' && !file.value?.length) throw named.reason;
-  const wanted = plain(q), fits = p => { const l = [p.name, p.local].map(plain); return (l.includes(wanted) ? 2 : l.some(x => x.startsWith(wanted)) ? 1 : 0) + (inside(box, p) ? 1.5 : 0); };
-  const places = join(named.value?.places ?? [], file.value ?? []).map(p => [p, fits(p)]).sort((a, b) => b[1] - a[1]).map(([p]) => p);
-  return { places: places.slice(0, 60), from: named.value?.from ?? 'overture' };
+  const [first, file] = answers.map(a => a.value), broken = answers.map(a => a.reason);
+  for (const e of broken) if (e && !(e instanceof ServiceError)) throw e;
+  let places = join((first?.places ?? []).filter(p => km(at, p) <= CLOSE), file ?? []), from = first?.from ?? 'overture', far = false;
+  if (!places.length && broken[0]) throw broken[0]; // the same services would be asked again
+  if (opts.far || !places.length) {
+    const world = await byName(q, at, opts);
+    if (!places.length) from = world.from;
+    places = join(places, world.places);
+    far = true;
+  }
+  const rated = places.map(p => { const d = km(at, p), fit = fits(p); return { p, fit, close: d <= CLOSE, score: fit + p.weight / 20 + (d <= CLOSE ? 10 : d <= NEXT_TOWN ? 5 : 0), d }; }).sort((a, b) => b.score - a.score);
+  const close = rated.filter(r => r.close), best = close.some(r => r.fit) ? close.filter(r => r.fit) : close, next = rated[0] && !rated[0].close && rated[0].d <= NEXT_TOWN ? rated.filter(r => km(rated[0].p, r.p) < 30) : [];
+  const shown = far ? rated : best;
+  return { places: shown.slice(0, 60).map(r => r.p), from, near: far ? close.length : best.length, far, view: around((best.length ? best : next).map(r => r.p)) };
 }
 
 // ---- One kind of place in a part of the map ----
@@ -148,8 +186,10 @@ export const fromMap = (t, [lon, lat]) => place({
 
 const fromOverture = opts => p => {
   const path = p.path.split('>'), words = path.slice(-2).join(' ').replaceAll('_', ' ');
-  return place({ ...p, category: categoryOf({}, words), source: 'overture' }, opts, { what: kindWords(path.at(-1)), words, weight: 1 + 1.5 * p.sure });
+  return place({ ...p, category: categoryOf({}, words), source: 'overture' }, opts, { what: kindWords(path.at(-1)), words, weight: 1 + 1.5 * p.sure + 0.4 * (p.known ?? 0) });
 };
+/** One place of the open file, as the app uses it. */
+export const fromFile = p => fromOverture({})(p);
 const NEAREST = 400;
 async function overtureIn(box, kind, opts) {
   const pick = l => l.filter(KINDS[kind].test).slice(0, NEAREST).map(fromOverture(opts));
@@ -159,7 +199,7 @@ async function overtureIn(box, kind, opts) {
 
 // ---- The two nearby sources together ----
 
-const plain = name => (name ?? '').normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+export const plain = name => (name ?? '').normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 
 /** The same place in two sources: the same name close by (cafés of a chain can be a street apart), or next to each other with one name inside the other. */
 export function samePlace(a, b) {
@@ -226,7 +266,7 @@ export async function placesAround(at, kind, opts = {}) {
     for (const far of FIRST_LOOKS) {
       const wider = boxAround(at, far), { places, all } = await overture(wider, { ...opts, onPart: undefined });
       box = wider;
-      if (!all || places.filter(KINDS[kind].test).length >= ENOUGH) break;
+      if (!all || places.filter(p => KINDS[kind].test(p) && inside(wider, p)).length >= ENOUGH) break;
     }
   } catch (e) { if (!(e instanceof ServiceError)) throw e; }
   return placesIn(box, kind, opts);

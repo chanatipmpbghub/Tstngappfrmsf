@@ -103,9 +103,8 @@ export default {
   async 'the dark look uses the dark map'(w) {
     const p = await mapPage(w);
     await p.mode('live');
-    assert.ok(w.net.asked.some(u => /styles\/positron/.test(u)));
+    assert.ok((await p.pixel(20, 60)).slice(0, 3).every(v => v > 220), 'the map is light');
     await p.page.evaluate(() => { document.documentElement.dataset.look = 'dark'; window.map.look(); });
-    await p.until(() => w.net.asked.some(u => /styles\/dark/.test(u)), 'the dark style is asked for');
     await p.until(async () => (await p.pixel(20, 60))[0] < 60, 'the map is dark');
     assert.equal((await p.pins()).length, 4);
   },
@@ -116,25 +115,23 @@ export default {
     await p.open('#/t/trip/day/d1');
     await live();
     await p.page.emulateMedia({ colorScheme: 'dark' });
-    await p.until(() => w.net.asked.some(u => /styles\/dark/.test(u)), 'the dark map is asked for');
     // changes made while the new map is on its way
     await p.page.evaluate(async () => { const { app } = await import('/js/app.js'); app.set('look', 'light'); app.emit(); app.set('look', 'dark'); app.emit(); await app.act('setMins', { itemId: 'senso', mins: 60 }); });
     await p.see('1 h');
     await live();
     assert.equal(await p.page.locator('.pin:not(.dot)').count(), 4);
-    // the new map does not arrive: the drawn one takes over
-    w.net.answers.push([/styles\/positron/, null]);
+    // back to light, also without a connection to the map service: the app knows both looks itself
+    w.net.answers.push([/planet/, null]);
     await p.page.emulateMedia({ colorScheme: 'light' });
     await p.page.evaluate(async () => { const { app } = await import('/js/app.js'); app.set('look', 'auto'); app.emit(); });
-    await p.see('No street map right now.', { exact: false });
+    await p.until(async () => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the map is still there');
     assert.equal(await p.page.locator('.pin:not(.dot)').count(), 4);
   },
 
   async 'places on the street map have names and can be tapped'(w) {
     // the same square everywhere, with one café in the middle
     const square = layer('poi', [[{ name: 'Blue Bottle', class: 'cafe', subclass: 'cafe', rank: 1 }, { px: 0.5, py: 0.5 }], [{ name: 'A bench', class: 'bench', subclass: 'bench', rank: 1 }, { px: 0.7, py: 0.5 }]]);
-    const style = JSON.stringify({ version: 8, name: 'x', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EDEBE4' } }] });
-    w.net.answers.push([/styles\/positron/, style], [/planet\/x\//, square]);
+    w.net.answers.push([/planet\/x\//, square]);
     const n = 2 ** 14, middle = { lon: (14549.5 / n) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * 6448.5 / n))) * 180 / Math.PI };
     const p = await mapPage(w, { points: [], lines: [], more: { aim: { ...middle, zoom: 15 } } });
     await p.mode('live');
@@ -142,6 +139,22 @@ export default {
     await p.until(async () => { await p.page.mouse.click(...at); return p.page.evaluate(() => window.placed.length > 0); }, 'the café can be tapped');
     const [x] = await p.page.evaluate(() => window.placed);
     assert.deepEqual([x.name, x.category, x.what, x.source, Math.abs(x.lat - middle.lat) < 0.001, Math.abs(x.lon - middle.lon) < 0.001], ['Blue Bottle', 'Food', 'Café', 'osm', true, true]);
+  },
+
+  async 'known places are on the map, once, and can be tapped'(w) {
+    const square = layer('poi', [[{ name: 'Wat Nong', 'name:en': 'Nong Temple', class: 'place_of_worship', subclass: 'buddhist', rank: 1 }, { px: 0.5, py: 0.5 }]]);
+    w.net.answers.push([/planet\/x\//, square]);
+    const n = 2 ** 14, at = (px, py) => ({ lon: ((14549 + px) / n) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * (6448 + py) / n))) * 180 / Math.PI });
+    const file = (name, px, py, path, more) => ({ name, local: null, ...at(px, py), path, sure: 0.95, known: 3, address: 'Moo 10', ...more });
+    const p = await mapPage(w, { points: [], lines: [], more: { aim: { ...at(0.5, 0.5), zoom: 15 } } });
+    await p.mode('live');
+    await p.page.evaluate(l => window.map.know(l), [file('Wat Nong', 0.51, 0.5, 'cultural_and_historic>religious_organization>place_of_worship'), file('Midwinter Khaoyai', 0.62, 0.5, 'food_and_drink>restaurant>thai_restaurant'), file('Tyres', 0.38, 0.5, 'travel_and_transportation>vehicle_service>tire_shop')]);
+    const box = await p.page.locator('.map-live').first().boundingBox(), tap = async px => { const before = await p.page.evaluate(() => window.placed.length); await p.page.mouse.click(box.x + box.width / 2 + (px - 0.5) * 1024, box.y + box.height / 2); return p.page.evaluate(b => window.placed.slice(b).map(x => [x.name, x.what, x.category, x.source, x.address]), before); };
+    let got;
+    await p.until(async () => (got = await tap(0.62)).length, 'the restaurant can be tapped');
+    assert.deepEqual(got, [['Midwinter Khaoyai', 'Thai restaurant', 'Food', 'overture', 'Moo 10']]);
+    assert.deepEqual((await tap(0.5)).map(x => [x[0], x[3]]), [['Nong Temple', 'osm']], 'the temple of the street map, not a second one');
+    assert.deepEqual(await tap(0.38), [], 'a tyre shop is not for a trip');
   },
 
   async 'found places are dots that can be tapped, and only a hand moves the view'(w) {

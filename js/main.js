@@ -13,6 +13,7 @@ import { openFound } from './ui/found.js';
 import { openMenu } from './ui/menu.js';
 import { roomWords } from './ui/room.js';
 import { backUp } from './ui/share.js';
+import { known, lookAround } from './ui/around.js';
 import * as trips from './ui/trips.js';
 import * as overview from './ui/overview.js';
 import * as cities from './ui/cities.js';
@@ -46,7 +47,7 @@ const planParts = screen => h('div', { class: 'segments', role: 'group', 'aria-l
 
 /** The parts of the page that stay while their content changes: { kind, title, top, body, map, foot, scroll } */
 let frame = null;
-const map = createMap({ onTap: id => part.map?.onTap(id), onMove: view => part.map?.onMove?.(view), onPlace: place => { ideas.remember(place); openFound(place); } });
+const map = createMap({ onTap: id => part.map?.onTap(id), onMove: view => part.map?.onMove?.(view), onView: (view, zoom) => { if (app.route.screen !== 'explore') lookAround(view, zoom, places => map.know(places)); }, onPlace: place => { ideas.remember(place); openFound(place); } });
 let part = {};
 
 function build(kind, screen) {
@@ -85,6 +86,7 @@ function draw() {
     if (part.map && (kind === 'wide' || !part.wideMap)) {
       if (map.el.parentElement !== frame.map) frame.map.replaceChildren(map.el);
       map.look();
+      map.know(known());
       map.show(part.map, !same);
     } else frame.map.replaceChildren();
   }

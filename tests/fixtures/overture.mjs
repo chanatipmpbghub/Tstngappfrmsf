@@ -35,7 +35,7 @@ export function archive(places) {
 }
 
 function square(list) {
-  return layer('place', list.map(([p, t]) => [{ '@name': p.name, names: JSON.stringify({ primary: p.name, ...(p.en ? { common: { en: p.en } } : {}) }), confidence: p.sure ?? 0.95, addresses: JSON.stringify([{ freeform: p.address, country: 'TH' }]), ...(p.path ? { taxonomy: JSON.stringify({ primary: p.path.split('>').at(-1), hierarchy: p.path.split('>') }) } : {}) }, t]));
+  return layer('place', list.map(([p, t]) => [{ ...Object.fromEntries(['websites', 'phones', 'socials'].filter(k => p[k]).map(k => [k, p[k]])), '@name': p.name, names: JSON.stringify({ primary: p.name, ...(p.en ? { common: { en: p.en } } : {}) }), confidence: p.sure ?? 0.95, addresses: JSON.stringify([{ freeform: p.address, country: 'TH' }]), ...(p.path ? { taxonomy: JSON.stringify({ primary: p.path.split('>').at(-1), hierarchy: p.path.split('>') }) } : {}) }, t]));
 }
 
 /** One layer of a square, from [properties, { px, py }]. px and py are positions in the square, from 0 to 1. */

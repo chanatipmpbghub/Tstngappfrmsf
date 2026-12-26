@@ -17,7 +17,7 @@ function web({ file = [], osm = [], wiki = [], photon = [] } = {}) {
       if (of(u, 'overturemaps')) { if (!file) throw new TypeError('down'); return headers ? new Response(read(headers.Range), { status: 206 }) : new Response(LISTING); }
       if (of(u, 'overpass')) { if (!osm) throw new TypeError('down'); return json({ elements: osm }); }
       if (of(u, 'wikipedia')) { if (!wiki) throw new TypeError('down'); return json({ query: { pages: wiki } }); }
-      if (of(u, 'photon')) { if (!photon) throw new TypeError('down'); return json({ features: photon }); }
+      if (of(u, 'photon')) { if (!photon) throw new TypeError('down'); return json({ features: typeof photon === 'function' ? photon(new URL(u).searchParams) : photon }); }
       throw new Error('asked ' + u);
     }
   };
@@ -96,6 +96,17 @@ test('where little is near the middle, the look goes further by itself', async (
   assert.ok(km(PARK, { lat: near.box.north, lon: PARK.lon }) < 8, 'and not further than needed');
 });
 
+test('places just outside the first look do not count as enough', async () => {
+  // squares of the file reach over the edge of the area
+  const edge = Array.from({ length: 20 }, (_, i) => cafe('Edge ' + i, 14.4955 + i * 0.0001, 101.37)), beyond = Array.from({ length: 9 }, (_, i) => cafe('Beyond ' + i, 14.53 + i * 0.002, 101.37));
+  assert.equal((await placesAround(PARK, 'cafes', web({ file: [...edge, ...beyond] }).opts)).places.length, 29);
+});
+
+test('a well-known place comes before others like it', async () => {
+  const EAT = { path: 'food_and_drink>restaurant' }, file = [...Array.from({ length: 8 }, (_, i) => cafe('Noodles ' + 'abcdefgh'[i], 14.45 + i * 0.001, 101.37, EAT)), cafe('Midwinter Khaoyai', 14.5, 101.37, { ...EAT, websites: '["x"]', phones: '["x"]', socials: '["x"]' })];
+  assert.equal((await placesIn(boxAround(PARK, 10), 'food', web({ file }).opts)).places[0].name, 'Midwinter Khaoyai');
+});
+
 test('typing a kind of place finds all of that kind around the city', async () => {
   const w = web({ file: [...AMAZONS, ...CAFES], photon: null });
   for (const q of ['cafe', 'กาแฟ']) {
@@ -108,9 +119,57 @@ test('typing a kind of place finds all of that kind around the city', async () =
 test('typing a name also finds it in the open file, close by first', async () => {
   const feature = (name, lat, lon) => ({ properties: { name, osm_key: 'amenity', osm_value: 'cafe' }, geometry: { coordinates: [lon, lat] } });
   const w = web({ file: [...AMAZONS.slice(0, 2), ...CAFES], photon: [feature('Pirom Bistro', 18.8, 98.98)] });
-  assert.deepEqual(names(await search('pirom', PARK, w.opts)), ['Pirom', 'Pirom Bistro']);
+  assert.deepEqual(names(await search('pirom', PARK, w.opts)), ['Pirom']);
+  assert.deepEqual(names(await search('pirom', PARK, { ...w.opts, far: true })), ['Pirom', 'Pirom Bistro']);
   assert.deepEqual(names(await search('Baimaibi', PARK, web({ file: CAFES, photon: null, wiki: null }).opts)), ['Baimaibi']);
   assert.deepEqual(names(await search('Pirom', PARK, web({ file: null, photon: [feature('Pirom Bistro', 18.8, 98.98)] }).opts)), ['Pirom Bistro']);
+});
+
+// What the owner saw: "Kirimaya" near Khao Yai also found villages in Guinea and Japan, and the map showed the whole world
+const found = (name, lat, lon, value = 'hotel') => ({ properties: { name, osm_key: 'tourism', osm_value: value }, geometry: { coordinates: [lon, lat] } });
+const WORLD = [found('Kirimaya', 9.9, -10.7, 'village'), found('Kirihara', 35.6, 139.7, 'village')], RESORTS = [found('Kirimaya Lakeside Khaoyai', 14.51, 101.43), found('Kirimaya Condo', 14.515, 101.42)];
+/** Photon: with an area only what is inside it, otherwise the whole world. */
+const photon = params => params.has('bbox') ? RESORTS : [...RESORTS, ...WORLD];
+
+test('a name is looked for near the city, and the map shows only that part', async () => {
+  const w = web({ photon, file: [cafe('Kirimaya Golf Resort & Spa', 14.514, 101.431, { path: 'lodging>resort' })] }), r = await search('Kirimaya', PARK, w.opts);
+  assert.deepEqual(names(r).sort(), ['Kirimaya Condo', 'Kirimaya Golf Resort & Spa', 'Kirimaya Lakeside Khaoyai']);
+  assert.deepEqual([r.near, r.far], [3, false]);
+  assert.ok(r.places.every(p => inside(r.view, p)));
+  assert.ok(km({ lat: r.view.south, lon: r.view.west }, { lat: r.view.north, lon: r.view.east }) < 12, 'the map stays close');
+  assert.equal(w.asked.filter(u => /photon/.test(u)).length, 1);
+  assert.match(w.asked.find(u => /photon/.test(u)), /bbox=100\.\d+,1[34]\.\d+,10[12]\.\d+,1[45]\.\d+/);
+});
+
+test('looking farther away adds the rest of the world after them, and the map stays', async () => {
+  const w = web({ photon }), near = await search('Kirimaya', PARK, w.opts), r = await search('Kirimaya', PARK, { ...w.opts, far: true });
+  assert.deepEqual(names(r), ['Kirimaya Lakeside Khaoyai', 'Kirimaya Condo', 'Kirimaya', 'Kirihara']);
+  assert.deepEqual([r.near, r.far, r.view], [2, true, near.view]);
+});
+
+test('with nothing near, it looks farther by itself: the map goes to the next town, not to another continent', async () => {
+  const only = l => p => p.has('bbox') ? [] : l;
+  const next = await search('Phimai Park', PARK, web({ photon: only([found('Phimai Park', 15.22, 102.49), found('Phimai Park', 48.8, 2.3)]) }).opts);
+  assert.deepEqual([next.near, next.far, inside(next.view, { lat: 15.22, lon: 102.49 }), inside(next.view, { lat: 48.8, lon: 2.3 })], [0, true, true, false]);
+  const world = await search('Kirimaya', PARK, web({ photon: only(WORLD) }).opts);
+  assert.deepEqual([world.near, names(world), world.view], [0, ['Kirimaya', 'Kirihara'], null]);
+});
+
+test('Midwinter is found however it is typed, also 20 km from the middle of the city', async () => {
+  const FARM = [cafe('Midwinter Green', 14.6167, 101.4066, { path: 'food_and_drink>restaurant' }), cafe('Midwinter Khaoyai', 14.6171, 101.4068, { path: 'food_and_drink>restaurant' }), cafe('Khaoyai Bakery House', 14.5, 101.39)];
+  for (const q of ['Midwinter Khaoyai', 'midwinter khao yai', 'Midwinter', 'Midwinter at Khao Yai']) {
+    const r = await search(q, { ...PARK, name: 'Khao Yai National Park' }, web({ file: FARM }).opts);
+    assert.deepEqual(names(r).sort(), ['Midwinter Green', 'Midwinter Khaoyai'], q);
+  }
+  for (const q of ['mid winter green', 'green midwinter']) assert.deepEqual(names(await search(q, PARK, web({ file: FARM }).opts)), ['Midwinter Green'], q);
+  // the name as typed comes first
+  assert.equal((await search('Midwinter Khaoyai', { ...PARK, name: 'Khao Yai' }, web({ file: FARM }).opts)).places[0].name, 'Midwinter Khaoyai');
+  // the words in an address count, but come last, and what is called so in the first place comes before a part of it
+  const l = names(await search('Midwinter Khaoyai', { ...PARK, name: 'Khao Yai' }, web({ file: [cafe('Taproom', 14.6171, 101.4068, { address: 'Midwinter Khaoyai, Pak Chong' }), cafe('Swimming Pool@Midwinter Khaoyai', 14.6191, 101.4068), ...FARM] }).opts));
+  assert.deepEqual(l, ['Midwinter Khaoyai', 'Swimming Pool@Midwinter Khaoyai', 'Midwinter Green', 'Taproom']);
+  assert.deepEqual(names(await search('Midwinter', PARK, web({ file: [cafe('Swimming Pool@Midwinter', 14.6191, 101.4068), ...FARM] }).opts)).at(-1), 'Swimming Pool@Midwinter');
+  // the name of the city itself is a name too
+  assert.ok(names(await search('khaoyai', { ...PARK, name: 'Khao Yai' }, web({ file: FARM }).opts)).includes('Khaoyai Bakery House'));
 });
 
 test('a search for a city also finds national parks, and more results are asked', async () => {

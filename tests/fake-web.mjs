@@ -1,10 +1,11 @@
 // Answers for the outside services, from recorded files, so the screen tests never use the internet.
 import fs from 'node:fs';
 import path from 'node:path';
-import { archive, LISTING } from './fixtures/overture.mjs';
+import { archive, layer, LISTING } from './fixtures/overture.mjs';
 const file = n => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', n), 'utf8');
 
-const STYLE = (name, colour) => JSON.stringify({ version: 8, name, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { t: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': colour } }, { id: 'l', type: 'line', source: 't' }] });
+/** What the map service says about its squares. */
+const PLANET = JSON.stringify({ tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14, attribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap' });
 
 /** The open file of places, with these places in it. */
 export const places = list => { const read = archive(list); return [/overturemaps/, (url, asked) => asked.headers().range ? read(asked.headers().range) : LISTING]; };
@@ -13,9 +14,9 @@ const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l
 
 /** The usual answers, by part of the address. A test can put its own in front. */
 export const usual = [
-  [/openfreemap\.org\/styles\/positron/, STYLE('light', '#EDEBE4')],
-  [/openfreemap\.org\/styles\/dark/, STYLE('dark', '#222625')],
-  [/sprites\/.*json/, JSON.stringify(Object.fromEntries(['cafe', 'place_of_worship'].map(k => [k, { x: 0, y: 0, width: 1, height: 1, pixelRatio: 1 }])))],
+  [/openfreemap\.org\/planet$/, PLANET],
+  [/openfreemap\.org\/planet\/x\//, layer('none', [])],
+  [/sprites\/.*json/, JSON.stringify(Object.fromEntries(['cafe', 'place_of_worship', 'restaurant'].map(k => [k, { x: 0, y: 0, width: 1, height: 1, pixelRatio: 1 }])))],
   [/sprites\/.*png/, PICTURE],
   [/fonts\//, Buffer.alloc(0)],
   places([{ name: 'Elsewhere', lat: 1, lon: 1 }]),

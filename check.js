@@ -20,7 +20,7 @@ const TESTS = [
   ['Walking route (Valhalla)', async () => { const d = await ask('valhalla', 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(route))); return { n: 1, text: Math.round(d.trip.summary.time / 60) + ' min' }; }],
   ['Time zone (Open-Meteo)', async () => { const d = await ask('open-meteo', 'https://api.open-meteo.com/v1/forecast?latitude=35.7&longitude=139.8&timezone=auto'); return { n: 1, text: d.timezone }; }],
   ['Exchange rate (Frankfurter)', async () => { const d = await ask('frankfurter', 'https://api.frankfurter.dev/v1/latest?base=JPY&symbols=THB'); return { n: 1, text: '1 JPY = ' + d.rates.THB + ' THB' }; }],
-  ['Map (OpenFreeMap)', async () => { const d = await ask('openfreemap', 'https://tiles.openfreemap.org/styles/positron'); return { n: d.layers.length, text: 'style loaded' }; }]
+  ['Map (OpenFreeMap)', async () => { const d = await ask('openfreemap', 'https://tiles.openfreemap.org/planet'); return { n: d.vector_layers.length, text: 'map found' }; }]
 ];
 
 const $ = id => document.getElementById(id);
