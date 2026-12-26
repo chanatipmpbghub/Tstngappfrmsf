@@ -481,17 +481,23 @@ A was proposed and the owner asked to continue with it. The code keeps every out
 
 ### Outside services
 
-None has been called yet: the building environment blocks them. The first task of Release 1 is to test each one.
+Each was called once or more on 26 December 2026, with places in Tokyo and Chiang Mai. "Works" means it answered with sensible data and allows web apps to call it. It was called from a computer, not yet from an iPhone.
 
-| Need | First choice | If it fails |
-|---|---|---|
-| Map background | OpenFreeMap (no key) | the offline map |
-| Search by name | Photon (free, fair use, about one request a second) | Add it myself |
-| Attractions near a city | Wikipedia and OpenStreetMap (Overpass) | search only |
-| Walk, bike, car routes | Valhalla run by FOSSGIS (fair use) | distance × 1.3 at a usual speed, still "Estimate" |
-| Train and bus | Estimate inside a city, up to 30 km. Longer trips are Unknown | type it yourself |
-| Weather | Open-Meteo (free for non-commercial use) | no weather shown |
-| Exchange rates | Frankfurter | type the rate |
+| Need | First choice | Test | If it fails |
+|---|---|---|---|
+| Map background | OpenFreeMap (no key) | Style files work. Map pictures not drawn yet | the offline map |
+| Search by name | Photon (free, fair use, about one request a second) | **Not confirmed.** The connection dropped | Add it myself |
+| Attractions near a city | Wikipedia and OpenStreetMap (Overpass) | Wikipedia works. **Overpass not confirmed:** the connection dropped | search only |
+| Walk, bike, car routes | Valhalla run by FOSSGIS (fair use) | Works. In Tokyo the motorbike time was the same as the car time | distance × 1.3 at a usual speed, still "Estimate" |
+| Train and bus | Estimate inside a city, up to 30 km. Longer trips are Unknown | No service needed | type it yourself |
+| Weather | Open-Meteo (free for non-commercial use) | Works: 16 days ahead, and past years | no weather shown |
+| Exchange rates | Frankfurter | Works, baht included | type the rate |
+
+**What the tests changed**
+
+- **Search has a backup.** Photon and Overpass failed on every try from the building environment, and the cause is not known. The first task of Release 1 is to try both from the owner's iPhone. If Photon fails there, search uses Wikipedia, which found Ueno Zoo with its position. It knows famous places but not small shops or most hotels, so those would use Add it myself.
+- **The Wikipedia list needs filtering.** Near Senso-ji it also returned a wartime bombing, an earthquake, stations and a sumo stable. Explore keeps only places to visit, using the short description, and drops events, stations and districts.
+- **Wikipedia limits quick repeats.** Several requests together were refused with "too many requests". The app sends them one at a time, waits longer after a refusal, and shows saved results meanwhile.
 
 Wait for a pause in typing before searching, keep results for 30 days, and make at most one request a second to each service. Show the credit each source asks for. Real timetables through Transitous are left out until its coverage and terms have been checked for the countries the owner visits.
 
@@ -514,7 +520,7 @@ Automated tests use Chrome, not a real iPhone. The owner should try each release
 
 None of these stops Release 1 from starting. Each has a fallback above.
 
-1. Do all the free services answer well from the app? First task of Release 1.
+1. Do Photon (search) and Overpass (attractions and opening hours) answer from an iPhone? First task of Release 1. Without Overpass, opening hours are typed by hand or shown as unavailable.
 2. Does Apple Calendar replace or duplicate events? Tested in Release 2.
 3. What does one AI request really cost? Measured in Release 3.
 
