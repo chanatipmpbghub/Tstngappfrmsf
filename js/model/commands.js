@@ -291,6 +291,14 @@ export const COMMANDS = {
     return ticket ? 'Ticket saved.' : 'Ticket removed.';
   },
 
+  removeJourney(t, { from, to }) {
+    const j = t.journeys.find(x => x.from === from && x.to === to);
+    if (!j) return false;
+    t.journeys = t.journeys.filter(x => x !== j);
+    dropCosts(t, 'journey', [j.id]);
+    return 'Journey removed.' + notCancelled(j.ticket?.booking.state === 'booked' ? [j.ticket.number || 'the journey'] : []);
+  },
+
   saveCost(t, { id, name, type, ...input }) {
     need(COST_TYPES.includes(type), 'Unknown type');
     const c = id ? find(t.costs, id, 'cost') : { id: newId(), of: { kind: 'trip', id: t.id } };

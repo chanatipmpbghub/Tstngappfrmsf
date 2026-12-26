@@ -62,9 +62,8 @@ function stop(v, r, i) {
 }
 
 function leg(r) {
-  const words = travelWords(r.travel), wrong = r.late ? `It leaves ${length(r.late)} before you can be there` : r.spare !== null ? timeWarning(r) : null;
-  const next = r.arriveShift > r.dayShift ? ' next day' : '';
-  return button(r.from + r.to, () => openTravel(r.from, r.to), { kind: 'way', 'aria-label': [words + next, wrong].filter(Boolean).join(', ') }, icon(r.travel.mode), h('span', {}, words + next, wrong && h('span', { class: 'alarm' }, wrong)));
+  const words = travelWords(r.travel, r), wrong = r.late ? `It leaves ${length(r.late)} before you can be there` : r.spare !== null ? timeWarning(r) : null;
+  return button(r.from + r.to, () => openTravel(r.from, r.to), { kind: 'way', 'aria-label': [words, wrong].filter(Boolean).join(', ') }, icon(r.travel.mode), h('span', {}, words, wrong && h('span', { class: 'alarm' }, wrong)));
 }
 
 /** Where the day ends, when it ends with a journey. */

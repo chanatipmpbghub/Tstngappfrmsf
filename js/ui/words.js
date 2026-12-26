@@ -5,10 +5,16 @@ export const MODE_NAMES = { train: 'Train', bus: 'Bus', car: 'Car', moto: 'Motor
 export const BOOKING_WORDS = { none: 'Not needed', todo: 'Not booked', booked: 'Booked' };
 export const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-/** "Train, about 15 min", "Walk, 22 min, you entered", "Train, 10:00 to 12:30", "Bus, time unknown". */
-export function travelWords(t) {
+/**
+ * "Train, about 15 min", "Walk, 22 min, you entered", "Train, 10:00 to 12:30", "Bus, time unknown".
+ * @param {object} [row] The journey's row in a day, which knows whether it leaves or arrives on another day
+ */
+export function travelWords(t, row) {
   const name = MODE_NAMES[t.mode], { dep, arr } = t.ticket ?? {};
-  if (dep && arr && t.mins !== null) return `${name}, ${clock(dep.time)} to ${clock(arr.time)}`;
+  if (dep && arr && t.mins !== null) {
+    if (row?.dayShift < 0) return `${name}, left ${clock(dep.time)} the day before, arrives ${clock(arr.time)}`;
+    return `${name}, ${clock(dep.time)} to ${clock(arr.time)}${row?.arriveShift > row?.dayShift ? ' next day' : ''}`;
+  }
   if (t.mins === null) return `${name}, time unknown`;
   return t.label === 'You entered' ? `${name}, ${length(t.mins)}, you entered` : `${name}, about ${length(t.mins)}`;
 }

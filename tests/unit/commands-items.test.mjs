@@ -137,3 +137,10 @@ test('the start time and notes of a day are saved in one step', () => {
   assert.throws(() => run(japan(), 'saveDay', { dayId: 'd1', start: 1440, notes: '' }, NOW), /time/);
   assert.equal(run(japan(), 'saveDay', { dayId: 'd1', start: 540, notes: '' }, NOW).same, true);
 });
+
+test('a journey can be taken out of the plan again, with its price', () => {
+  const t = booked(), { trip, note } = run(t, 'removeJourney', { from: 'city:hakone', to: 'city:kyoto' }, NOW);
+  assert.equal(trip.journeys.some(j => j.id === 'j1') || trip.costs.some(c => c.of.id === 'j1'), false);
+  assert.equal(note, 'Journey removed. Your booking for Hikari 641 is not cancelled. Do that yourself.');
+  assert.equal(run(t, 'removeJourney', { from: 'home:out', to: 'city:tokyo' }, NOW).same, true);
+});

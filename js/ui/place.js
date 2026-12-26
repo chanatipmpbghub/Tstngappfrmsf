@@ -5,6 +5,8 @@ import { zoneOfCity } from '../schedule/travel.js';
 import { h, button } from './dom.js';
 import { icon } from './icons.js';
 import { longText, money, segments, textBox, timeBox, timeOf } from './forms.js';
+import { applePlace, googlePlace } from '../services/maplinks.js';
+import { mapButtons } from './travel.js';
 import { pinMap } from './own.js';
 import { choose, openPanel } from './panel.js';
 import { priceFields } from './price.js';
@@ -39,6 +41,7 @@ function body(i, close) {
     h('div', { class: 'card list' },
       button('details', () => openDetails(i, cost), { kind: 'line', 'aria-label': details || 'Price, booking number, notes' }, h('span', { class: 'clip' }, details || 'Price, booking number, notes'), icon('next', 18)),
       button('Change where it is', () => openPosition(i), { kind: 'line' }, h('span', {}, 'Change where it is'), icon('next', 18))),
+    mapButtons(googlePlace(i.place), applePlace(i.place)),
     h('div', { class: 'pairs' },
       day && n > 0 && button('Move earlier', () => app.act('nudgeItem', { itemId, by: -1 }), { kind: 'plainer paper' }),
       day && n < list.length - 1 && button('Move later', () => app.act('nudgeItem', { itemId, by: 1 }), { kind: 'plainer paper' }),

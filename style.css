@@ -255,3 +255,13 @@ dialog.panel::backdrop { background: var(--shade); }
 .switch:checked::after { transform: translateX(calc(max(3.2rem, 51px) - 31px)); }
 .switch:focus-visible { outline: none; }
 .switch:focus-visible::before { outline: 3px solid var(--main); outline-offset: 2px; }
+
+/* How to travel */
+a.soft { text-decoration: none; min-height: 44px; }
+.mode { gap: .75rem; }
+.mode .icon { color: var(--main); }
+.mode b { flex: 1; }
+.mode-time { text-align: right; }
+.mode-time > span { display: block; }
+.tick { flex: none; width: 1.375rem; height: 1.375rem; border-radius: 50%; border: 2px solid var(--edge); }
+.mode[aria-pressed="true"] .tick { border: .42rem solid var(--main); }
