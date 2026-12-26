@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { japan } from '../fixtures/japan.mjs';
 
 const TOKYO = [
   { id: 'a', n: 1, name: 'Senso-ji', lat: 35.7148, lon: 139.7967, colour: 0 }, { id: 'b', n: 2, name: 'Ueno Park', lat: 35.7156, lon: 139.7745, colour: 0 },
@@ -104,6 +105,26 @@ export default {
     await p.until(() => w.net.asked.some(u => /styles\/dark/.test(u)), 'the dark style is asked for');
     await p.until(async () => (await p.pixel(20, 60))[0] < 60, 'the map is dark');
     assert.equal((await p.pins()).length, 4);
+  },
+
+  async 'the device turns dark while a trip is open: the map follows, and nothing breaks'(w) {
+    const p = await w.newPage(), live = () => p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    await p.seed([japan()]);
+    await p.open('#/t/trip/day/d1');
+    await live();
+    await p.page.emulateMedia({ colorScheme: 'dark' });
+    await p.until(() => w.net.asked.some(u => /styles\/dark/.test(u)), 'the dark map is asked for');
+    // changes made while the new map is on its way
+    await p.page.evaluate(async () => { const { app } = await import('/js/app.js'); app.set('look', 'light'); app.emit(); app.set('look', 'dark'); app.emit(); await app.act('setMins', { itemId: 'senso', mins: 60 }); });
+    await p.see('1 h');
+    await live();
+    assert.equal(await p.page.locator('.pin:not(.dot)').count(), 4);
+    // the new map does not arrive: the drawn one takes over
+    w.net.answers.push([/styles\/positron/, null]);
+    await p.page.emulateMedia({ colorScheme: 'light' });
+    await p.page.evaluate(async () => { const { app } = await import('/js/app.js'); app.set('look', 'auto'); app.emit(); });
+    await p.see('No street map right now.', { exact: false });
+    assert.equal(await p.page.locator('.pin:not(.dot)').count(), 4);
   },
 
   async 'one stop, two stops in one place, and none'(w) {

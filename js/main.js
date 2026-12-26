@@ -107,6 +107,7 @@ app.saySaved = () => { clearSticky(); toast('Saved.'); };
 app.on(draw);
 app.on(findZones);
 wide.addEventListener('change', draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 
 try {
   await app.start(await openStore());

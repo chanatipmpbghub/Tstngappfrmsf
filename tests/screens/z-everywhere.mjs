@@ -72,12 +72,19 @@ const checks = Object.fromEntries(Object.entries(PLACES).map(([name, [route, ...
   await look('light');
 
   // The keyboard reaches everything, and shows where it is
-  const all = await p.page.evaluate(() => { const area = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#app'); const l = [...area.querySelectorAll('button, a, select, input, textarea, [tabindex="0"]')].filter(e => e.offsetParent && !e.disabled); l.forEach((e, i) => { e.dataset.n = i; }); document.activeElement?.blur(); return l.length; });
-  const seen = new Set(), bare = new Set();
+  const reach = () => {
+    const area = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#app'), all = [...area.querySelectorAll('button, a, select, input, textarea, [tabindex="0"]')].filter(e => e.offsetParent && !e.disabled);
+    const e = document.activeElement, ring = x => { const s = x && getComputedStyle(x); return !!s && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; };
+    return { all: all.length, at: all.indexOf(e), ring: ring(e) || ring(e.closest('.search')) || getComputedStyle(e, '::before').outlineStyle === 'solid', name: e.getAttribute('aria-label') || e.textContent.slice(0, 40) };
+  };
+  await p.page.evaluate(() => document.activeElement?.blur());
+  const { all } = await p.page.evaluate(reach), seen = new Set(), bare = new Set();
   for (let i = 0; i < all * 4 + 10 && seen.size < all; i++) {
     await p.page.keyboard.press('Tab');
-    const at = await p.page.evaluate(() => { const e = document.activeElement, ring = x => { const s = x && getComputedStyle(x); return s && ((s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2) || false); }; return e?.dataset.n ? [e.dataset.n, ring(e) || ring(e.closest('.search')) || getComputedStyle(e, '::before').outlineStyle === 'solid', e.getAttribute('aria-label') || e.textContent] : null; });
-    if (at) { seen.add(at[0]); if (!at[1]) bare.add(at[2]); }
+    const now = await p.page.evaluate(reach);
+    if (now.at < 0) continue;
+    seen.add(now.at);
+    if (!now.ring) bare.add(now.name);
   }
   assert.equal(seen.size, all, 'reached with the Tab key');
   assert.deepEqual([...bare], [], 'no ring around it');

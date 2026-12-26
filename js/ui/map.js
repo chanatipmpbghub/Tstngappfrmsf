@@ -21,7 +21,7 @@ export function createMap({ onTap, patience = 8000 }) {
   const note = h('p', { class: 'map-note', role: 'status', hidden: true }), live = h('div', { class: 'map-live' }), drawn = h('div', { class: 'map-drawn' });
   const empty = h('p', { class: 'map-empty', hidden: true }, 'Places you add appear here.');
   const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live, empty));
-  let map = null, gl = null, ready = false, markers = [], data = { points: [], lines: [] }, fitted = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
+  let map = null, gl = null, ready = false, styled = false, markers = [], data = { points: [], lines: [] }, fitted = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
 
   const pin = p => h('button', { type: 'button', class: 'pin' + (p.n ? '' : ' dot') + (p.faded ? ' faded' : ''), 'aria-label': p.n ? `${p.n}, ${p.name}` : p.name, style: { '--pin': `var(--city-${p.colour})` }, onClick: () => onTap(p.id) },
     h('span', { class: 'pin-mark' }, p.n ? String(p.n) : ''), !p.n && !p.faded && h('span', { class: 'pin-name' }, p.name));
@@ -72,7 +72,7 @@ export function createMap({ onTap, patience = 8000 }) {
   // ---- Live ----
 
   function fail(e) {
-    if (over || ready) return;
+    if (over || (ready && styled)) return;
     failedAt = Date.now();
     starting = false;
     stop();
@@ -86,6 +86,7 @@ export function createMap({ onTap, patience = 8000 }) {
     try { map?.remove(); } catch { /* it never finished starting */ }
     map = null;
     ready = false;
+    styled = false;
     fitted = '';
     live.replaceChildren();
   }
@@ -105,12 +106,13 @@ export function createMap({ onTap, patience = 8000 }) {
       map = new gl.Map({ container: live, style: STYLE[dark ? 'dark' : 'light'], center: [c.lon, c.lat], zoom: c.zoom ?? 11, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false }, fadeDuration: 0 });
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
-      map.on('error', e => { if (!ready) fail(e.error); });
+      map.on('error', e => fail(e.error)); // a missing picture later on is no reason to leave the map
       map.on('moveend', nameStops);
       map.on('style.load', () => {
         clearTimeout(timer);
         starting = false;
         ready = true;
+        styled = true;
         el.dataset.mode = 'live';
         el.classList.add('settled');
         note.hidden = true;
@@ -125,7 +127,7 @@ export function createMap({ onTap, patience = 8000 }) {
   function paint() {
     const points = located(data.points), at = new Map(points.map(p => [p.id, [p.lon, p.lat]])), steps = sideSteps(points);
     const lines = { type: 'FeatureCollection', features: data.lines.map(l => feature(l, at)).filter(f => f.geometry.coordinates.length > 1) };
-    if (map.getSource('ways')) map.getSource('ways').setData(lines);
+    if (!styled) { /* other colours are on their way, and then this is painted again */ } else if (map.getSource('ways')) map.getSource('ways').setData(lines);
     else {
       map.addSource('ways', { type: 'geojson', data: lines });
       const look = { 'line-color': ['get', 'colour'], 'line-width': 3 }, layout = { 'line-cap': 'round', 'line-join': 'round' };
@@ -186,7 +188,13 @@ export function createMap({ onTap, patience = 8000 }) {
     centre() { if (!ready) return null; const { lat, lng } = map.getCenter().wrap(); return { lat, lon: lng }; },
     /** The appearance changed. */
     look() {
-      if (map && dark !== isDark()) { dark = isDark(); map.setStyle(STYLE[dark ? 'dark' : 'light'], { diff: false }); } else if (!ready) draw();
+      if (!map || !ready) { draw(); return; }
+      if (dark === isDark()) return;
+      dark = isDark();
+      styled = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(new Error('too slow')), patience);
+      map.setStyle(STYLE[dark ? 'dark' : 'light'], { diff: false });
     },
     destroy() { over = true; size.disconnect(); removeEventListener('online', online); removeEventListener('offline', offline); clearTimeout(timer); stop(); el.remove(); }
   };
