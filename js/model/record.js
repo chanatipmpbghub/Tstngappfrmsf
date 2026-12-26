@@ -103,3 +103,13 @@ export function checkTrip(trip) {
   if (order.join() !== trip.days.map(d => d.cityId).join()) wrong.push('days do not match the nights');
   return wrong;
 }
+
+/** A copy of a trip with new IDs everywhere, so both can live side by side. */
+export function duplicateTrip(trip, name, now) {
+  const fresh = new Map(), renew = id => { if (!fresh.has(id)) fresh.set(id, newId()); return fresh.get(id); };
+  const ref = r => r.startsWith('home:') ? r : r.includes(':') ? r.replace(/:(.*)$/s, (_, id) => ':' + renew(id)) : renew(r);
+  const LINKS = { id: renew, cityId: renew, dayId: v => v && renew(v), from: ref, to: ref };
+  const copy = v => Array.isArray(v) ? v.map(copy) : !isObject(v) ? v
+    : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, LINKS[k] ? LINKS[k](x) : copy(x)]));
+  return { ...copy({ ...trip, routes: {} }), routes: structuredClone(trip.routes), name, created: now, changed: now };
+}
