@@ -9,6 +9,9 @@ import { newConflicts, status, tripView } from './schedule/summary.js';
 const KEEP_BEFORE = { setStart: 'Before changing the first day', removeCity: 'Before removing a city', cityToDayTrip: 'Before removing a city' };
 const SCREENS = ['overview', 'cities', 'day', 'ideas', 'explore'];
 
+/** Lets one window save at a time, so a change that was just made elsewhere is always seen. */
+const alone = work => navigator.locks ? navigator.locks.request('friendly-planner-save', work) : work();
+
 class App {
   store = null;
   /** @type {object[]} */ trips = [];
@@ -30,6 +33,7 @@ class App {
   #openDays = new Map();
   #view = null;
   #channel = null;
+  #turn = 0;
 
   async start(store) {
     this.store = store;
@@ -54,11 +58,10 @@ class App {
 
   /** Today's date on this device. */
   get today() { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
-  /** The moment, always later than the last one asked, so two changes never look the same. */
-  now() {
-    let t = new Date().toISOString();
-    if (t <= this.#lastNow) t = new Date(Date.parse(this.#lastNow) + 1).toISOString();
-    return this.#lastNow = t;
+  /** The moment, always later than the last one asked and than the copy a change builds on, so two changes never look the same. */
+  now(after = this.trip?.changed ?? '') {
+    const last = after > this.#lastNow ? after : this.#lastNow, t = new Date().toISOString();
+    return this.#lastNow = t > last ? t : new Date(Date.parse(last) + 1).toISOString();
   }
   get zone() { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }
   get online() { return navigator.onLine !== false; }
@@ -72,15 +75,20 @@ class App {
     return this.#view;
   }
 
-  go(route) { if (location.hash === route) this.#follow(); else location.hash = route; }
-  goTrip(screen, dayId) { this.go(`#/t/${this.trip.id}/${screen}${dayId ? '/' + dayId : ''}`); }
+  async go(route) {
+    if (location.hash !== route) history.pushState(null, '', route);
+    await this.#follow();
+  }
+  goTrip(screen, dayId) { return this.go(`#/t/${this.trip.id}/${screen}${dayId ? '/' + dayId : ''}`); }
 
   async #follow() {
-    const [, t, id, screen, dayId] = location.hash.split('/');
+    const turn = ++this.#turn, [, t, id, screen, dayId] = location.hash.split('/');
     const trip = t === 't' && id ? (this.trip?.id === id ? this.trip : await this.store.trip(id)) : null;
+    const trips = trip ? this.trips : await this.store.trips();
+    if (turn !== this.#turn) return; // the person already went somewhere else
     if (!trip) {
       this.trip = null;
-      this.trips = await this.store.trips();
+      this.trips = trips;
       this.route = { screen: 'trips' };
       if (location.hash && location.hash !== '#/') history.replaceState(null, '', '#/');
     } else {
@@ -149,14 +157,14 @@ class App {
     if (!name.trim()) throw new Error('A trip needs a name');
     const trip = createTrip({ name: name.trim(), start, home, tz: this.zone, device: this.settings.device }, this.now());
     await this.#add(trip);
-    this.go(`#/t/${trip.id}/cities`);
+    await this.go(`#/t/${trip.id}/cities`);
     navigator.storage?.persist?.().catch(() => {}); // the browser may refuse; the backup reminder covers that
   }
 
   async duplicate() {
     const copy = duplicateTrip(this.trip, this.trip.name + ' copy', this.now());
     await this.#add(copy);
-    this.go(`#/t/${copy.id}/overview`);
+    await this.go(`#/t/${copy.id}/overview`);
     this.say(`${copy.name} is ready.`);
   }
 
@@ -173,7 +181,7 @@ class App {
     this.trip = null;
     this.#steps = [];
     this.#tell();
-    this.go('#/');
+    await this.go('#/');
     this.say(`${name} deleted. A copy stays in Settings, Earlier versions.`);
   }
 
@@ -183,7 +191,7 @@ class App {
   #save(step) { this.#steps.push(step); return this.retry(); }
 
   retry() {
-    this.#saving = this.#saving.then(() => this.#flush());
+    this.#saving = this.#saving.then(() => alone(() => this.#flush()));
     return this.#saving;
   }
 
@@ -198,7 +206,7 @@ class App {
           merged = true;
           if (!stored) { this.#steps = []; await this.#lost(); break; }
           before = stored;
-          try { if (!step.redo) throw new Error(); after = step.redo(stored); } catch {
+          try { if (!step.redo) throw new Error('An Undo cannot be done on another copy'); this.now(stored.changed); after = step.redo(stored); } catch {
             this.#steps.shift();
             this.#known.set(id, stored.changed);
             this.say('This trip was changed in another window, so your last step was left out.');
@@ -228,7 +236,7 @@ class App {
   async #lost() {
     const name = this.trip?.name;
     this.trip = null;
-    this.go('#/');
+    await this.go('#/');
     this.say(`${name ?? 'This trip'} was deleted in another window.`);
   }
 

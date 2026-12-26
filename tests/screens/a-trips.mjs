@@ -94,6 +94,7 @@ export default {
     const copy = all.find(t => t.id !== 'trip');
     assert.equal(copy.name, 'Japan 2027 copy');
     assert.ok(!copy.cities.some(c => c.id === 'tokyo'));
+    await p.see('Japan 2027 copy is ready.');
     await p.tap('Trip menu');
     await p.tap('Delete');
     await p.see('Delete Japan 2027 copy?');

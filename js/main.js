@@ -6,6 +6,7 @@ import { icon } from './ui/icons.js';
 import { closeAllPanels, redrawPanels } from './ui/panel.js';
 import { clearSticky, hideToast, stickyToast, toast } from './ui/toast.js';
 import { openMenu } from './ui/menu.js';
+import { backUp } from './ui/share.js';
 import * as trips from './ui/trips.js';
 import * as overview from './ui/overview.js';
 import * as cities from './ui/cities.js';
@@ -60,7 +61,7 @@ function draw() {
 }
 
 app.say = (text, { undo } = {}) => toast(text, undo && app.canUndo ? [['Undo', () => app.undo()]] : []);
-app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()]]);
+app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()], ['Back up now', () => backUp([app.trip])]]);
 app.saySaved = () => { clearSticky(); toast('Saved.'); };
 app.on(draw);
 wide.addEventListener('change', draw);
