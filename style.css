@@ -132,7 +132,7 @@ dialog.panel::backdrop { background: var(--shade); }
 .toast.stays .toast-button { color: #FFD3AE; }
 .toast.stays { flex-wrap: wrap; justify-content: flex-end; }
 .toast.stays span { flex: 1 0 60%; }
-.panel .toast { bottom: calc(var(--safe-bottom) + 1rem); }
+.panel .toast { position: static; flex: none; margin: 0 1.25rem calc(var(--safe-bottom) + 1rem); max-width: none; width: auto; box-shadow: none; }
 
 /* iPad, upright: wider panels in the middle */
 @media (min-width: 600px) {

@@ -1,4 +1,5 @@
 // The message at the bottom: what just happened, with Undo. It moves into the top panel, because only that can be tapped.
+// In a panel it has its own space, so it never covers a button, and it stays until the panel closes, so nothing jumps under a finger.
 import { h, button } from './dom.js';
 import { onPanels, topPanel } from './panel.js';
 
@@ -6,15 +7,19 @@ const box = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite', hi
 let timer, sticky = null;
 
 const place = () => (topPanel() ?? document.body).append(box);
-onPanels(place);
+onPanels(opened => { if (opened && !sticky) box.hidden = true; place(); wait(); });
+
+function wait() {
+  clearTimeout(timer);
+  if (!sticky && !box.hidden && !topPanel()) timer = setTimeout(() => { box.hidden = true; }, 7000);
+}
 
 function show(text, actions, stay) {
   place();
-  clearTimeout(timer);
   box.classList.toggle('stays', !!stay);
   box.replaceChildren(h('span', {}, text), ...actions.map(([label, run]) => button(label, run, { kind: 'toast-button' })));
   box.hidden = false;
-  if (!stay) timer = setTimeout(() => { if (sticky) show(...sticky); else box.hidden = true; }, 7000);
+  wait();
 }
 
 /** @param {[string, () => void][]} actions */

@@ -4,10 +4,10 @@ import { icon } from './icons.js';
 
 const open = []; // { dialog, redraw, close }
 const listeners = new Set();
-/** Tells the toast where it may stand: inside the top panel, or on the page. */
+/** Tells the toast where it may stand: inside the top panel, or on the page. The listener gets true when a panel opened. */
 export const onPanels = f => listeners.add(f);
 export const topPanel = () => open.at(-1)?.dialog ?? null;
-const changed = () => listeners.forEach(f => f());
+const changed = opened => listeners.forEach(f => f(opened));
 
 /**
  * @param {object} p
@@ -35,7 +35,7 @@ export function openPanel({ title, body, form, onClose }) {
     const n = open.indexOf(entry);
     if (n < 0) return;
     open.splice(n, 1);
-    changed();
+    changed(false);
     dialog.close();
     dialog.remove();
     onClose?.();
@@ -72,7 +72,7 @@ export function openPanel({ title, body, form, onClose }) {
   redraw();
   if (open.includes(entry)) {
     dialog.showModal();
-    changed();
+    changed(true);
   }
   return entry;
 }
