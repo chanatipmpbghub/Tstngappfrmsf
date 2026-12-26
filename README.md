@@ -34,4 +34,4 @@ Needed once. On GitHub: Settings, Pages, "Deploy from a branch", `main`, `/ (roo
 - [How release 1 was built](docs/superpowers/plans/2026-12-26-release-1-plan-a-trip.md)
 - [What changed](CHANGELOG.md)
 
-Maps and places: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Descriptions: Wikipedia. Exchange rates: Frankfurter. Time zones: Open-Meteo.
+Maps and places: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Places: [Overture Maps](https://overturemaps.org) (© OpenStreetMap contributors, © Overture Maps Foundation), OpenStreetMap and Wikipedia. Exchange rates: Frankfurter. Time zones: Open-Meteo.

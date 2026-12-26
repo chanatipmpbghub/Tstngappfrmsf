@@ -1,6 +1,8 @@
 // The one-page service test. Removed before release 1 is finished.
 import { ask } from './js/services/net.js';
-import { searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass } from './js/services/places.js';
+import { searchPhoton, searchWikipedia, wikipediaIn, overpassIn } from './js/services/places.js';
+import { boxAround } from './js/services/archive.js';
+import { overture } from './js/services/overture.js';
 
 const TOKYO = { lat: 35.7148, lon: 139.7967 }, CHIANG_MAI = { lat: 18.788, lon: 98.985 };
 const route = { locations: [{ lat: 35.7148, lon: 139.7967 }, { lat: 35.7156, lon: 139.773 }], costing: 'pedestrian' };
@@ -9,10 +11,11 @@ const names = async p => { const l = await p; return { n: l.length, text: l.slic
 const TESTS = [
   ['Search (Photon), Ueno Park', () => names(searchPhoton('Ueno Park', TOKYO))],
   ['Search (Photon), Wat Phra Singh', () => names(searchPhoton('Wat Phra Singh', CHIANG_MAI))],
-  ['Attractions (Overpass), Tokyo', () => names(nearbyOverpass(TOKYO))],
-  ['Attractions (Overpass), Chiang Mai', () => names(nearbyOverpass(CHIANG_MAI))],
-  ['Attractions (Wikipedia), Tokyo', () => names(nearbyWikipedia(TOKYO))],
-  ['Attractions (Wikipedia), Chiang Mai', () => names(nearbyWikipedia(CHIANG_MAI))],
+  ['Attractions (Overpass), Tokyo', () => names(overpassIn(boxAround(TOKYO, 5), 'sights'))],
+  ['Attractions (Overpass), Chiang Mai', () => names(overpassIn(boxAround(CHIANG_MAI, 5), 'sights'))],
+  ['Attractions (Wikipedia), Tokyo', () => names(wikipediaIn(boxAround(TOKYO, 5), 'sights'))],
+  ['Attractions (Wikipedia), Chiang Mai', () => names(wikipediaIn(boxAround(CHIANG_MAI, 5), 'sights'))],
+  ['Places (Overture), Khao Yai', async () => names(overture(boxAround({ lat: 14.543, lon: 101.386 }, 5)).then(r => r.places))],
   ['Search (Wikipedia), Ueno Zoo', () => names(searchWikipedia('Ueno Zoo', TOKYO))],
   ['Walking route (Valhalla)', async () => { const d = await ask('valhalla', 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(route))); return { n: 1, text: Math.round(d.trip.summary.time / 60) + ' min' }; }],
   ['Time zone (Open-Meteo)', async () => { const d = await ask('open-meteo', 'https://api.open-meteo.com/v1/forecast?latitude=35.7&longitude=139.8&timezone=auto'); return { n: 1, text: d.timezone }; }],

@@ -1,13 +1,14 @@
 // Keeps a copy of the app on the device, so it opens without internet.
 // VERSION is the same as in js/version.js. A test compares both, and FILES with the files on disk.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILES = [
-  './', 'style.css', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'js/app.js', 'js/main.js',
-  'js/offline.js', 'js/version.js', 'js/zones.js', 'js/model/commands.js', 'js/model/history.js', 'js/model/record.js',
-  'js/schedule/dates.js', 'js/schedule/plan.js', 'js/schedule/summary.js', 'js/schedule/travel.js', 'js/services/maplinks.js',
-  'js/services/net.js', 'js/services/online.js', 'js/services/places.js', 'js/services/routes.js', 'js/store/backup.js',
-  'js/store/db.js', 'js/ui/cities.js', 'js/ui/costs.js', 'js/ui/days.js', 'js/ui/dom.js', 'js/ui/drag.js', 'js/ui/explore.js',
-  'js/ui/first.js', 'js/ui/forms.js', 'js/ui/found.js', 'js/ui/guard.js', 'js/ui/icons.js', 'js/ui/ideas.js', 'js/ui/map-offline.js',
+  './', 'style.css', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'js/app.js',
+  'js/main.js', 'js/offline.js', 'js/version.js', 'js/zones.js', 'js/model/commands.js', 'js/model/history.js',
+  'js/model/record.js', 'js/schedule/dates.js', 'js/schedule/plan.js', 'js/schedule/summary.js', 'js/schedule/travel.js',
+  'js/services/archive.js', 'js/services/kinds.js', 'js/services/maplinks.js', 'js/services/net.js', 'js/services/online.js',
+  'js/services/overture.js', 'js/services/places.js', 'js/services/routes.js', 'js/store/backup.js', 'js/store/db.js',
+  'js/ui/cities.js', 'js/ui/costs.js', 'js/ui/days.js', 'js/ui/dom.js', 'js/ui/drag.js', 'js/ui/explore.js', 'js/ui/first.js',
+  'js/ui/forms.js', 'js/ui/found.js', 'js/ui/guard.js', 'js/ui/icons.js', 'js/ui/ideas.js', 'js/ui/map-offline.js',
   'js/ui/map.js', 'js/ui/menu.js', 'js/ui/overview.js', 'js/ui/own.js', 'js/ui/panel.js', 'js/ui/place.js', 'js/ui/price.js',
   'js/ui/restore.js', 'js/ui/room.js', 'js/ui/search.js', 'js/ui/settings.js', 'js/ui/share.js', 'js/ui/stay.js',
   'js/ui/toast.js', 'js/ui/travel.js', 'js/ui/trips.js', 'js/ui/words.js', 'vendor/maplibre/maplibre-gl-worker.mjs',

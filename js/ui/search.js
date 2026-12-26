@@ -65,7 +65,7 @@ export function openSearch({ title, label, near = null, towns, start = '', own =
       s.kind === 'idle' && h('p', { class: 'quiet' }, 'Type at least two letters.'),
       s.kind === 'loading' && waiting(),
       s.kind === 'failed' && failure(s.why, () => finder.again()),
-      s.kind === 'found' && (s.places.length ? h('div', { class: 'card list' }, s.places.map(p => button(`${p.name}, ${p.address ?? ''}`, () => pick(p), { kind: 'line', 'aria-label': [p.name, p.address].filter(Boolean).join(', ') }, h('span', {}, h('b', {}, p.name), p.address && h('small', {}, p.address)))))
+      s.kind === 'found' && (s.places.length ? h('div', { class: 'card list' }, s.places.slice(0, 40).map(p => button(`${p.name}, ${p.address ?? ''}`, () => pick(p), { kind: 'line', 'aria-label': [p.name, p.what, p.address].filter(Boolean).join(', ') }, h('span', {}, h('b', {}, p.name), (p.what || p.address) && h('small', {}, [p.what, p.address].filter(Boolean).join(' · '))))))
         : h('p', { class: 'card pad' }, `Nothing found for “${s.q}”.`)),
       s.kind !== 'loading' && (s.kind !== 'idle' || !app.online) && mine()
     ].filter(Boolean));

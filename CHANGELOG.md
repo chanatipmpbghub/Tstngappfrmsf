@@ -1,5 +1,17 @@
 # Changes
 
+## 1.1.0
+
+Many more places, and Explore follows the map.
+
+- Places also come from Overture Maps, a free, open file for the whole world. Around Khao Yai National Park the app now finds more than 180 cafés, where it showed one chain before.
+- Type a kind of place, in English or Thai ("cafe", "กาแฟ", "temple", "น้ำตก"), and every place of that kind nearby is shown. The branches of one chain no longer push the others down.
+- Move or zoom the map in Explore, and the list shows that part of the map. "Back to" returns to your city. Where there is little nearby, the first look goes further by itself.
+- Buttons for sights, cafés, food, nature, indoors, temples and shopping. The list has 20 places at a time; the others are small pictures on the map.
+- The map itself shows temples, museums, cafés, parks, stations and more. Tap one to add it to your day or save it to Ideas.
+- Searching for a city also finds national parks.
+- A place you typed yourself starts in the part of the map you are looking at.
+
 ## 1.0.0
 
 The first release: plan a whole trip.

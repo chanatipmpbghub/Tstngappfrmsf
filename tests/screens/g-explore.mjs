@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createTrip } from '../../js/model/record.js';
 import { japan } from '../fixtures/japan.mjs';
+import { places } from '../fake-web.mjs';
+import { layer } from '../fixtures/overture.mjs';
 import { offline } from './d-cities.mjs';
 
 const open = async (w, trip = japan(), route = 'explore') => { const p = await w.newPage(); await p.seed([trip]); await p.open(`#/t/${trip.id}/${route}`); return p; };
@@ -11,6 +13,19 @@ const card = (p, name) => p.page.locator('.found', { hasText: name }).first();
 const feature = (name, lat, lon) => ({ type: 'Feature', properties: { name, osm_key: 'tourism', osm_value: 'attraction', country: 'Japan' }, geometry: { type: 'Point', coordinates: [lon, lat] } });
 const answer = (...names) => JSON.stringify({ features: names.map((n, i) => feature(n, 35.71 + i / 100, 139.77)) });
 
+const cafe = (name, lat, lon) => ({ name, lat, lon, path: 'food_and_drink>casual_eatery>cafe' });
+const CAFES = [cafe('Kissa Hana', 35.70, 139.77), cafe('Fuglen', 35.705, 139.775), cafe('Bear Pond', 35.69, 139.76), cafe('Turret Coffee', 35.695, 139.78)];
+/** Moves the map with a hand, by a part of its width. */
+async function pull(p, part) {
+  const box = await p.page.locator('.map-live').first().boundingBox(), y = box.y + box.height * 0.8, from = box.x + box.width * (part < 0 ? 0.9 : 0.1), to = from + box.width * part;
+  await p.page.mouse.move(from, y);
+  await p.page.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.page.mouse.move(from + (to - from) * i / 8, y);
+  await p.page.waitForTimeout(150); // standing still, so the map does not roll on
+  await p.page.mouse.up();
+}
+const pinAt = (p, name) => p.page.locator(`.pin[aria-label$="${name}"]`).evaluate(e => e.getBoundingClientRect().x);
+
 export default {
   async 'places near the city, numbered alike in the list and on the map'(w) {
     w.net.answers.push([/overpass/, '{"elements":[]}']);
@@ -20,22 +35,113 @@ export default {
     assert.deepEqual(list, ['1, Sensō-ji', '2, Hanayashiki', '3, Asakusa Shrine', '4, Kappabashi-dori']);
     assert.deepEqual(byNumber(await pins(p)), byNumber(list));
     assert.match(await card(p, 'Hanayashiki').innerText(), /km from Senso-ji|m from Senso-ji/);
-    assert.match(await p.text('.content'), /Wikipedia and OpenStreetMap/);
+    assert.match(await p.text('.content'), /Wikipedia, OpenStreetMap and Overture Maps/);
     await p.shot('explore');
   },
 
-  async 'the filters change list and map together'(w) {
+  async 'the buttons for a kind change list and map together'(w) {
+    w.net.answers.push(places([...CAFES, { name: 'Taito Museum', lat: 35.712, lon: 139.78, path: 'arts_and_entertainment>museum' }]));
+    const p = await open(w);
+    await p.see('Taito Museum');
+    await p.tap('Cafés');
+    await p.see('Kissa Hana');
+    const cafes = await found(p);
+    assert.ok(cafes.length > 3 && !cafes.some(c => /Museum|Sensō-ji/.test(c)), cafes.join());
+    assert.deepEqual(byNumber(await pins(p)), byNumber(cafes));
+    assert.equal(await p.button('Cafés').getAttribute('aria-pressed'), 'true');
+    await p.tap('Sights');
+    await p.see('Taito Museum');
+    assert.ok((await found(p)).some(c => /Sensō-ji/.test(c)));
+  },
+
+  async 'typing cafe shows many cafés around, not one chain'(w) {
+    w.net.answers.push(places([...Array.from({ length: 8 }, (_, i) => cafe('Café Amazon', 35.69 + i * 0.006, 139.77)), ...CAFES]), [/photon.*q=cafe/, answer('Café Amazon')]);
     const p = await open(w);
     await p.see('Sensō-ji');
-    const all = (await found(p)).length;
-    await p.tap('Food');
-    const food = await found(p);
-    assert.ok(food.length > 0 && food.length < all);
-    assert.ok(food.some(n => /Kappabashi|Market/.test(n)));
-    assert.deepEqual(byNumber(await pins(p)), byNumber(food));
-    assert.equal(await p.button('Food').getAttribute('aria-pressed'), 'true');
-    await p.tap('All');
-    assert.equal((await found(p)).length, all);
+    await p.page.getByLabel('Search in Tokyo').fill('cafe');
+    await p.see('Kissa Hana');
+    const first = (await found(p)).slice(0, 6);
+    assert.ok(first.filter(x => /Amazon/.test(x)).length <= 2, first.join());
+    await p.see('12 places around Tokyo.');
+    await p.shot('explore-cafe');
+    // a button takes over from the words
+    await p.tap('Sights');
+    await p.see('Sensō-ji');
+    assert.equal(await p.page.getByLabel('Search in Tokyo').inputValue(), '');
+  },
+
+  async 'the list follows the map when a hand moves it, and Back returns'(w) {
+    const east = Array.from({ length: 6 }, (_, i) => ({ name: 'East Museum ' + i, lat: 35.68 + i * 0.004, lon: 139.90, path: 'arts_and_entertainment>museum' }));
+    let slow = null;
+    w.net.answers.push(places([...east, ...Array.from({ length: 16 }, (_, i) => ({ name: 'Middle Museum ' + i, lat: 35.66 + i * 0.002, lon: 139.765, path: 'arts_and_entertainment>museum' }))]), [/wikipedia/, '{"batchcomplete":true}'], [/overpass/, () => slow ?? '{"elements":[]}']);
+    const p = await open(w);
+    await p.see('Middle Museum 0');
+    assert.equal((await found(p)).length, 16, 'the east is outside the first look');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    await pull(p, -0.6);
+    await p.see('East Museum 0');
+    await p.see(/places in this part of the map/);
+    const x = await pinAt(p, 'East Museum 0');
+    slow = new Promise(() => {}); // the next answers take long: the list stays until something new comes
+    await pull(p, -0.05);
+    await p.see(/in this part of the map\. Still looking…$/);
+    assert.ok((await found(p)).length > 3, 'the old list stays meanwhile');
+    slow = null;
+    assert.ok(Math.abs(await pinAt(p, 'East Museum 0') - x) < 60, 'the map does not jump');
+    await p.shot('explore-moved');
+    // leaving and coming back shows the same part of the map
+    await p.tap('Overview');
+    await p.page.locator('#app[data-screen="overview"]').waitFor();
+    await p.tap('Explore');
+    await p.see('East Museum 0');
+    await p.tap('Back to Tokyo');
+    await p.see('Middle Museum 0');
+    assert.ok(!(await found(p)).some(f => /East/.test(f)));
+  },
+
+  async 'Back right after a move is not undone'(w) {
+    const p = await open(w);
+    await p.see('Sensō-ji');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    await pull(p, -0.4);
+    await p.see('Back to Tokyo');
+    await pull(p, -0.1);
+    await p.tap('Back to Tokyo');
+    await p.page.waitForTimeout(1000);
+    assert.equal(await p.has('Back to Tokyo'), false);
+  },
+
+  async 'a long list is shown in steps, and the rest are dots on the map'(w) {
+    w.net.answers.push(places(Array.from({ length: 50 }, (_, i) => cafe('Kissa ' + String.fromCharCode(65 + i % 26) + i, 35.66 + i * 0.001, 139.77))));
+    const p = await open(w);
+    await p.tap('Cafés');
+    await p.see('50 places around Tokyo.');
+    assert.deepEqual([(await found(p)).length, (await pins(p)).length], [20, 20]);
+    await p.tap('Show 20 more');
+    assert.equal((await found(p)).length, 40);
+    await p.tap('Show 10 more');
+    assert.deepEqual([(await found(p)).length, await p.has('Show 10 more')], [50, false]);
+  },
+
+  async 'a place on the map of a day can be tapped and added'(w) {
+    const style = JSON.stringify({ version: 8, name: 'x', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EDEBE4' } }] });
+    const grid = Array.from({ length: 144 }, (_, i) => [{ name: 'Tiny Temple', class: 'place_of_worship', subclass: 'buddhist', rank: 1 }, { px: (i % 12 + 0.5) / 12, py: (Math.floor(i / 12) + 0.5) / 12 }]);
+    w.net.answers.push([/styles\/positron/, style], [/planet\/x\//, layer('poi', grid)]);
+    const p = await open(w, { ...japan(), items: japan().items.filter(i => i.id === 'senso') }, 'day/d1');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    const box = await p.page.locator('.map-live').first().boundingBox();
+    await p.until(async () => { await p.page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.4); return p.has('Buddhist temple', { exact: false }); }, 'a panel about the temple');
+    await p.shot('map-place');
+    await p.tap('Add to Day 1');
+    await p.see('Tiny Temple added to Day 1.');
+    assert.equal((await p.saved('trip')).items.at(-1).place.source, 'osm');
+  },
+
+  async 'the open file is down: the other sources still answer'(w) {
+    w.net.answers.push([/overturemaps/, null]);
+    const p = await open(w);
+    await p.see('Sensō-ji');
+    await p.see('Some places may be missing, because one of the sources isn’t answering.');
   },
 
   async 'add to the open day, or save to Ideas'(w) {
@@ -95,7 +201,7 @@ export default {
   },
 
   async 'when search is down, it says so and offers to add it yourself'(w) {
-    w.net.answers.push([/photon|wikipedia|overpass/, null]);
+    w.net.answers.push([/photon|wikipedia|overpass|overturemaps/, null]);
     const p = await open(w);
     await p.see('Search isn’t answering.');
     await p.button('Try again').waitFor();
@@ -141,7 +247,7 @@ export default {
   async 'one source missing is said'(w) {
     w.net.answers.push([/overpass/, null]);
     const p = await open(w);
-    await p.see('Some places may be missing, because one of the two sources isn’t answering.');
+    await p.see('Some places may be missing, because one of the sources isn’t answering.');
   },
 
   async 'a place you looked at waits in Ideas, on this device'(w) {

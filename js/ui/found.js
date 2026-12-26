@@ -7,7 +7,7 @@ import { h, button } from './dom.js';
 import { openPanel } from './panel.js';
 import { mapButtons } from './travel.js';
 
-const SOURCES = { wikipedia: 'Wikipedia', osm: 'OpenStreetMap', photon: 'OpenStreetMap, found with Photon', typed: 'Typed by you' };
+const SOURCES = { wikipedia: 'Wikipedia', osm: 'OpenStreetMap', photon: 'OpenStreetMap, found with Photon', overture: 'Overture Maps', typed: 'Typed by you' };
 const far = d => d < 0.95 ? Math.max(10, Math.round(d * 100) * 10) + ' m' : (d < 10 ? d.toFixed(1) : Math.round(d)) + ' km';
 
 export const inTrip = place => app.trip.items.find(i => samePlace(i.place, place));
@@ -27,18 +27,18 @@ export const saveIdea = place => app.act('addItem', { place, dayId: null });
 
 /** Add to the open day and Save to Ideas, or where the place already is. */
 export function foundButtons(place) {
-  const mine = inTrip(place), n = dayNumber(app.openDay?.id);
+  const mine = inTrip(place), n = dayNumber(app.openDay?.id), key = place.id ?? place.name;
   if (mine?.dayId) return h('div', { class: 'row' }, h('span', { class: 'have grow' }, 'On Day ' + dayNumber(mine.dayId)));
   return h('div', { class: 'row' },
-    button('add' + place.name, () => mine ? app.act('moveItem', { itemId: mine.id, dayId: app.openDay.id, index: app.trip.items.length }) : addToDay(place), { kind: 'soft grow' }, 'Add to Day ' + n),
-    mine ? h('span', { class: 'have grow' }, 'Saved') : button('save' + place.name, () => saveIdea(place), { kind: 'plainer grow edge-line' }, 'Save to Ideas'));
+    n > 0 && button('add' + key, () => mine ? app.act('moveItem', { itemId: mine.id, dayId: app.openDay.id, index: app.trip.items.length }) : addToDay(place), { kind: 'soft grow' }, 'Add to Day ' + n),
+    mine ? h('span', { class: 'have grow' }, 'Saved') : button('save' + key, () => saveIdea(place), { kind: 'plainer grow edge-line' }, 'Save to Ideas'));
 }
 
 export function openFound(place) {
   openPanel({
     title: place.name,
     body: () => app.trip && h('div', { class: 'stack' },
-      h('div', {}, place.local && h('p', {}, place.local), place.address && h('p', {}, place.address), h('p', { class: 'quiet' }, [place.category === 'Other' ? null : place.category, nearWords(place)].filter(Boolean).join(' · '))),
+      h('div', {}, place.local && h('p', {}, place.local), place.address && h('p', {}, place.address), h('p', { class: 'quiet' }, [place.what ?? (place.category === 'Other' ? null : place.category), nearWords(place)].filter(Boolean).join(' · '))),
       foundButtons(place), mapButtons(googlePlace(place), applePlace(place)), h('p', { class: 'quiet' }, 'From ' + SOURCES[place.source] + '.'))
   });
 }

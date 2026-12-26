@@ -70,6 +70,37 @@ const tests = {
     await w.see('Hakone');
   },
 
+  async 'nothing that another app saved is touched, also not by an update'(w) {
+    await w.open();
+    await w.page.evaluate(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open('frameroll', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => r(q.result); q.onerror = no; });
+      await new Promise(r => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(new Blob(['a photo']), 'media:1'); t.objectStore('kv').put({ N: 3 }, 'p:1'); t.oncomplete = r; });
+      db.close();
+      localStorage.setItem('frameroll', 'kept');
+      await (await caches.open('frameroll-1')).put('/frameroll/app.js', new Response('its code'));
+    });
+    const others = () => w.page.evaluate(async () => {
+      const db = await new Promise((r, no) => { const q = indexedDB.open('frameroll', 1); q.onsuccess = () => r(q.result); q.onerror = no; }), get = k => new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); });
+      const all = [await (await get('media:1')).text(), await get('p:1'), localStorage.getItem('frameroll'), localStorage.length, await (await (await caches.open('frameroll-1')).match('/frameroll/app.js')).text()];
+      db.close();
+      return all;
+    });
+    const before = await others();
+    await w.seed(japan());
+    await w.copied();
+    await w.open('?again#/t/trip/overview');
+    await w.see('7 days, 3 cities');
+    await w.page.evaluate(async () => { const s = await (await import('/planner/js/store/db.js')).openStore(); await s.cacheSet('x', { at: 1, data: 1 }); await s.cacheTrim(Date.now()); await s.remove(await s.trip('trip'), 2); });
+    w.release(VERSION, '99.0.0');
+    await w.open('?third#/');
+    await w.tap('Continue here anyway');
+    await w.tap('Update');
+    await w.until(async () => !(await w.caches().catch(() => [CACHE])).includes(CACHE), 'the old copy is gone');
+    await w.page.locator('body[data-ready]').waitFor();
+    assert.deepEqual(await others(), before);
+    assert.deepEqual((await w.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => new URL(r.scope).pathname))), ['/planner/'], 'it only answers for its own folder');
+  },
+
   async 'a new version waits for Update, and leaves the caches of other apps alone'(w) {
     await w.open();
     await w.copied();

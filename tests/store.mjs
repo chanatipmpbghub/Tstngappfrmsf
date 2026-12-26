@@ -50,7 +50,11 @@ const failed = await page.evaluate(async () => {
   ok('settings', await s.setting('home') === 'THB' && await s.setting('nothing') === undefined);
   await s.cacheSet('u', { at: 1, data: [1] });
   ok('saved answers', same(await s.cacheGet('u'), { at: 1, data: [1] }));
+  await s.cacheSetAll([['v', { at: 3, data: 1 }], ['w', { at: 3, data: 2 }]]);
+  ok('several answers together', same(await s.cacheAll(['w', 'nothing', 'v']), [{ at: 3, data: 2 }, undefined, { at: 3, data: 1 }]));
   await s.cacheTrim(2);
+  ok('newer answers stay', (await s.cacheGet('v')).data === 1);
+  await s.cacheTrim(4);
   ok('old saved answers are cleared', await s.cacheGet('u') === undefined);
 
   const again = await openStore('friendly-planner-test-0');

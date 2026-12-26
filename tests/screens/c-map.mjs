@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { japan } from '../fixtures/japan.mjs';
+import { layer } from '../fixtures/overture.mjs';
 
 const TOKYO = [
   { id: 'a', n: 1, name: 'Senso-ji', lat: 35.7148, lon: 139.7967, colour: 0 }, { id: 'b', n: 2, name: 'Ueno Park', lat: 35.7156, lon: 139.7745, colour: 0 },
@@ -7,20 +8,22 @@ const TOKYO = [
 const LINE = [{ colour: 0, ids: ['a', 'b', 'c', 'd'] }];
 
 /** A page of our app with only a map on it. */
-async function mapPage(w, { points = TOKYO, lines = LINE, before, patience } = {}) {
+async function mapPage(w, { points = TOKYO, lines = LINE, before, patience, more = {} } = {}) {
   const p = await w.newPage();
   await p.open('#/');
   if (before) await p.page.evaluate(before);
-  await p.page.evaluate(async ([points, lines, patience]) => {
+  await p.page.evaluate(async ([points, lines, patience, more]) => {
     const { createMap } = await import('/js/ui/map.js');
     window.tapped = [];
-    window.map = createMap({ onTap: id => window.tapped.push(id), patience });
+    window.placed = [];
+    window.moves = [];
+    window.map = createMap({ onTap: id => window.tapped.push(id), onPlace: x => window.placed.push(x), onMove: x => window.moves.push(x), patience });
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;z-index:9;background:#fff';
     box.append(window.map.el);
     document.body.append(box);
-    window.map.show({ points, lines });
-  }, [points, lines, patience]);
+    window.map.show({ points, lines, ...more });
+  }, [points, lines, patience, more]);
   p.mode = m => p.until(() => p.page.evaluate(m => window.map.el.dataset.mode === m, m), 'the map is ' + m, 12000);
   p.pins = () => p.page.locator('.pin').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label'), text: e.querySelector('.pin-mark').innerText, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
   p.pixel = async (x, y) => {
@@ -125,6 +128,46 @@ export default {
     await p.page.evaluate(async () => { const { app } = await import('/js/app.js'); app.set('look', 'auto'); app.emit(); });
     await p.see('No street map right now.', { exact: false });
     assert.equal(await p.page.locator('.pin:not(.dot)').count(), 4);
+  },
+
+  async 'places on the street map have names and can be tapped'(w) {
+    // the same square everywhere, with one café in the middle
+    const square = layer('poi', [[{ name: 'Blue Bottle', class: 'cafe', subclass: 'cafe', rank: 1 }, { px: 0.5, py: 0.5 }], [{ name: 'A bench', class: 'bench', subclass: 'bench', rank: 1 }, { px: 0.7, py: 0.5 }]]);
+    const style = JSON.stringify({ version: 8, name: 'x', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EDEBE4' } }] });
+    w.net.answers.push([/styles\/positron/, style], [/planet\/x\//, square]);
+    const n = 2 ** 14, middle = { lon: (14549.5 / n) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * 6448.5 / n))) * 180 / Math.PI };
+    const p = await mapPage(w, { points: [], lines: [], more: { aim: { ...middle, zoom: 15 } } });
+    await p.mode('live');
+    const at = await p.page.locator('.map-live').first().evaluate(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await p.until(async () => { await p.page.mouse.click(...at); return p.page.evaluate(() => window.placed.length > 0); }, 'the café can be tapped');
+    const [x] = await p.page.evaluate(() => window.placed);
+    assert.deepEqual([x.name, x.category, x.what, x.source, Math.abs(x.lat - middle.lat) < 0.001, Math.abs(x.lon - middle.lon) < 0.001], ['Blue Bottle', 'Food', 'Café', 'osm', true, true]);
+  },
+
+  async 'found places are dots that can be tapped, and only a hand moves the view'(w) {
+    const view = { south: 35.70, north: 35.73, west: 139.78, east: 139.82 };
+    const p = await mapPage(w, { points: [{ ...TOKYO[1], lon: 139.81 }], lines: [], more: { view, places: [{ id: 'dot', name: 'Kissa', lat: 35.715, lon: 139.80, icon: 'cafe' }] } });
+    await p.mode('live');
+    const box = await p.page.locator('.map-live').first().boundingBox(), at = [box.x + box.width / 2, box.y + box.height / 2];
+    await p.until(async () => { await p.page.mouse.click(...at); return p.page.evaluate(() => window.tapped.includes('dot')); }, 'the dot can be tapped');
+    assert.deepEqual(await p.page.evaluate(() => window.moves), [], 'the app itself moved the map until now');
+    const before = (await p.pins())[0];
+    await p.page.mouse.move(...at);
+    await p.page.mouse.down();
+    await p.page.mouse.move(at[0] - 60, at[1], { steps: 4 });
+    await p.page.mouse.move(at[0] - 120, at[1], { steps: 4 });
+    await p.page.mouse.up();
+    await p.until(() => p.page.evaluate(() => window.moves.length === 1), 'one move is told');
+    const after = (await p.pins())[0], moved = await p.page.evaluate(() => window.moves[0]);
+    assert.ok(after.x < before.x - 80);
+    assert.ok(moved.east > 139.82 && moved.west < moved.east && moved.south < moved.north, JSON.stringify(moved));
+    // new places arrive for that view: the map stays where the hand left it
+    await p.page.evaluate(view => window.map.show({ points: [], lines: [], places: [], view }), moved);
+    await p.page.evaluate(view => window.map.show({ points: [{ id: 'z', n: 1, name: 'Z', lat: 35.715, lon: 139.81, colour: 0 }], lines: [], places: [], view }), moved);
+    const [z] = await p.pins();
+    assert.ok(Math.abs(z.x - after.x) < 3, 'not moved back');
+    await p.page.evaluate(view => window.map.show({ points: [{ id: 'z', n: 1, name: 'Z', lat: 35.715, lon: 139.80, colour: 0 }], lines: [], places: [], view }), view);
+    await p.until(async () => Math.abs((await p.pins())[0].x - at[0]) < 4, 'another view is shown');
   },
 
   async 'one stop, two stops in one place, and none'(w) {

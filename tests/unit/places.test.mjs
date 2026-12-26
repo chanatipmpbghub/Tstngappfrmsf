@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass, search, nearby, samePlace } from '../../js/services/places.js';
+import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, wikipediaIn, overpassIn, search, placesIn, samePlace } from '../../js/services/places.js';
+import { archive, LISTING } from '../fixtures/overture.mjs';
+import { boxAround } from '../../js/services/archive.js';
 
 const file = n => fs.readFileSync(new URL('../fixtures/' + n, import.meta.url), 'utf8');
 /** Answers every request with one recorded file and remembers the addresses asked. */
@@ -51,14 +53,14 @@ test('Wikipedia search keeps only results with a position, in the order given', 
 });
 
 test('Wikipedia nearby drops what is not a place to visit and puts longer articles first', async () => {
-  const p = await nearbyWikipedia(asakusa, recorded('wiki-asakusa.json'));
+  const p = await wikipediaIn(boxAround(asakusa, 5), 'sights', recorded('wiki-asakusa.json'));
   assert.deepEqual(p.slice(0, 3).map(x => x.name), ['Sensō-ji', 'Hanayashiki', 'Asakusa Shrine']);
   for (const bad of ['Asakusa', 'Asakusa Station', 'Azumazeki stable', 'Yoshiwara', 'Ryōunkaku', 'Bombing of Tokyo (10 March 1945)'])
     assert.ok(!p.some(x => x.name === bad), bad);
 });
 
 test('Overpass nearby keeps English and local names and skips places without one', async () => {
-  const p = await nearbyOverpass({ lat: 18.788, lon: 98.985 }, recorded('overpass-chiangmai.json'));
+  const p = await overpassIn(boxAround({ lat: 18.788, lon: 98.985 }, 5), 'sights', recorded('overpass-chiangmai.json'));
   assert.deepEqual(p.map(x => [x.name, x.local, x.category]), [
     ['Wat Phra Singh', 'วัดพระสิงห์', 'Other'],
     ['Chiang Mai City Arts & Cultural Centre', null, 'Indoors'],
@@ -69,18 +71,18 @@ test('Overpass nearby keeps English and local names and skips places without one
 test('an answer without the expected parts is reported as bad', async () => {
   const o = { ...recorded('photon-ueno.json'), fetchFn: async () => new Response('{"error":"x"}') };
   await assert.rejects(searchPhoton('a', null, o), { kind: 'bad' });
-  await assert.rejects(nearbyOverpass(asakusa, o), { kind: 'bad' });
+  await assert.rejects(overpassIn(boxAround(asakusa, 5), 'sights', o), { kind: 'bad' });
 });
 
 test('Wikipedia with nothing nearby gives an empty list', async () => {
   const o = { ...recorded('photon-ueno.json'), fetchFn: async () => new Response('{"batchcomplete":true}') };
-  assert.deepEqual(await nearbyWikipedia(asakusa, o), []);
+  assert.deepEqual(await wikipediaIn(boxAround(asakusa, 5), 'sights', o), []);
 });
 
 // ---- Which service answers ----
 
 /** Answers by service. null means it is down. */
-const services = table => { const o = { asked: [], sleep: async () => {}, now: () => Date.parse('2026-12-26'), online: () => true, today: '2026-12-26', fetchFn: async u => { const k = Object.keys(table).find(x => u.includes(x)); o.asked.push(decodeURIComponent(u)); if (table[k] === null) throw new TypeError('failed'); return new Response(file(table[k])); } }; return o; };
+const services = table => { const o = { asked: [], sleep: async () => {}, now: () => Date.parse('2026-12-26'), online: () => true, today: '2026-12-26', fetchFn: async u => { const k = Object.keys(table).find(x => u.includes(x)); if (!u.includes('overturemaps')) o.asked.push(decodeURIComponent(u)); if (table[k] === null) throw new TypeError('failed'); return new Response(file(table[k])); } }; return o; };
 
 test('search asks Photon first, and Wikipedia when Photon is down or knows nothing', async () => {
   const both = services({ photon: 'photon-ueno.json', wikipedia: 'wiki-search-ueno-zoo.json' });
@@ -120,19 +122,20 @@ test('the same place is recognised by its name, or by being next to it with a lo
   assert.ok(samePlace(p('x', 1, 1, { local: '浅草寺' }), p('Senso-ji', 1, 1, { local: '浅草寺' })));
 });
 
-test('nearby joins one place from two sources into one, with both names', async () => {
+test('an area joins one place from two sources into one, with both names', async () => {
   const wiki = { batchcomplete: true, query: { pages: [{ pageid: 1, title: 'Wat Phra Singh', length: 900, description: 'Buddhist temple in Chiang Mai, Thailand', coordinates: [{ lat: 18.78861, lon: 98.98194 }] }, { pageid: 2, title: 'Chiang Mai Zoo', length: 5000, description: 'Zoo in Chiang Mai, Thailand', coordinates: [{ lat: 18.81, lon: 98.95 }] }] } };
+  const none = archive([{ name: 'Elsewhere', lat: 1, lon: 1 }]);
   const o = services({ overpass: 'overpass-chiangmai.json' }), real = o.fetchFn, parts = [];
-  o.fetchFn = async u => u.includes('wikipedia') ? new Response(JSON.stringify(wiki)) : real(u);
-  const r = await nearby({ lat: 18.788, lon: 98.985 }, { ...o, onPart: x => parts.push(x.length) });
+  o.fetchFn = async (u, { headers } = {}) => u.includes('wikipedia') ? new Response(JSON.stringify(wiki)) : u.includes('?list-type') ? new Response(LISTING) : u.includes('overturemaps') ? new Response(none(headers.Range), { status: 206 }) : real(u);
+  const r = await placesIn(boxAround({ lat: 18.788, lon: 98.985 }, 5), 'sights', { ...o, onPart: x => parts.push(x.places.length) });
   assert.equal(r.partial, false);
   assert.deepEqual(r.places.map(x => [x.name, x.local]), [['Chiang Mai Zoo', null], ['Wat Phra Singh', 'วัดพระสิงห์'], ['Chiang Mai City Arts & Cultural Centre', null], ['Warorot Market', 'กาดหลวง']]);
   assert.equal(r.places[1].address, 'Buddhist temple in Chiang Mai, Thailand');
-  assert.equal(parts.length, 1, 'the first answer is shown before the second arrives');
+  assert.ok(parts.length > 0, 'the first answer is shown before the others arrive');
 });
 
-test('nearby with one source down gives the other and says so; with both down it fails', async () => {
-  const one = await nearby(asakusa, services({ overpass: null, wikipedia: 'wiki-asakusa.json' }));
+test('an area with one source down gives the other and says so; with both down it fails', async () => {
+  const one = await placesIn(boxAround(asakusa, 5), 'sights', services({ overpass: null, wikipedia: 'wiki-asakusa.json' }));
   assert.deepEqual([one.partial, one.places[0].name], [true, 'Sensō-ji']);
-  await assert.rejects(nearby(asakusa, services({ overpass: null, wikipedia: null })), { name: 'ServiceError' });
+  await assert.rejects(placesIn(boxAround(asakusa, 5), 'sights', services({ overpass: null, wikipedia: null })), { name: 'ServiceError' });
 });

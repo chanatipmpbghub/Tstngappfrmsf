@@ -5,7 +5,7 @@ export const MODES = ['train', 'bus', 'car', 'moto', 'bike', 'walk', 'plane'];
 export const BOOKING_STATES = ['none', 'todo', 'booked'];
 export const COST_TYPES = ['stay', 'travel', 'food', 'ticket', 'shopping', 'other'];
 export const CATEGORIES = ['Indoors', 'Nature', 'Food', 'Other'];
-const SOURCES = ['photon', 'wikipedia', 'osm', 'typed'];
+const SOURCES = ['photon', 'wikipedia', 'osm', 'overture', 'typed'];
 
 export const newId = () => crypto.randomUUID();
 
