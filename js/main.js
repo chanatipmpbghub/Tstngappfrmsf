@@ -25,6 +25,12 @@ let shown = null; // the address on screen, to keep the scroll position when onl
 const wide = matchMedia('(min-width: 900px)');
 
 const look = () => { document.documentElement.dataset.look = app.settings.look ?? 'auto'; };
+/** Large text gets lines of its own (data-big in style.css). When it is very large, or the screen is narrow, the top scrolls with the page. */
+function textSize() {
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  document.documentElement.toggleAttribute('data-big', size > 20);
+  return size;
+}
 
 const TABS = [['overview', 'Overview', 'overview'], ['cities', 'Plan', 'plan'], ['explore', 'Explore', 'explore']];
 function tabs(screen) {
@@ -37,7 +43,7 @@ const PLAN = [['cities', 'Cities'], ['day', 'Days'], ['ideas', 'Ideas']];
 const planParts = screen => h('div', { class: 'segments', role: 'group', 'aria-label': 'Parts of the plan' }, PLAN.map(([to, label]) =>
   button(label, () => app.goTrip(to, to === 'day' ? app.openDay?.id : undefined), { kind: 'segment', 'aria-pressed': String(to === screen) })));
 
-/** The parts of the page that stay while their content changes: { kind, title, tabs, top, body, map, foot, scroll } */
+/** The parts of the page that stay while their content changes: { kind, title, top, body, map, foot, scroll } */
 let frame = null;
 const map = createMap({ onTap: id => part.map?.onTap(id) });
 let part = {};
@@ -55,8 +61,8 @@ function build(kind, screen) {
     f.scroll.append(f.body);
     root.replaceChildren(head, h('div', { class: 'split' }, h('main', { class: 'side' }, f.top, f.scroll), h('div', { class: 'map-side' }, f.map, f.foot)));
   } else {
-    f.scroll.append(f.map, f.body);
-    root.replaceChildren(head, h('main', { class: 'fill' }, f.top, f.scroll), tabs(screen));
+    f.scroll.append(...kind === 'big' ? [f.top] : [], f.map, f.body);
+    root.replaceChildren(head, h('main', { class: 'fill' }, kind !== 'big' && f.top, f.scroll), tabs(screen));
   }
   return f;
 }
@@ -64,7 +70,7 @@ function build(kind, screen) {
 function draw() {
   if (drag.active) { drag.after = draw; return; }
   look();
-  const { screen, dayId } = app.route, address = [app.trip?.id, screen, dayId].join('/'), kind = screen === 'trips' ? 'trips' : wide.matches ? 'wide' : 'tall';
+  const { screen, dayId } = app.route, address = [app.trip?.id, screen, dayId].join('/'), size = textSize(), kind = screen === 'trips' ? 'trips' : wide.matches && size <= 24 ? 'wide' : size > 20 ? 'big' : 'tall';
   const same = shown === address && frame.kind === kind, key = same && root.contains(document.activeElement) ? document.activeElement.dataset.key : null, at = same ? frame.scroll.scrollTop : 0;
   if (shown !== address) { closeAllPanels(); if (shown) hideToast(); }
 

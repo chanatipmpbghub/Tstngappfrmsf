@@ -4,6 +4,7 @@ import { located, project, sideSteps } from './map-offline.js';
 
 const STYLE = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
 const OFFLINE = 'No internet.', DOWN = 'No street map right now.', REST = ' Stops are in their true positions, without streets.';
+const NAMES_FROM = 500; // points wide
 const AGAIN = 60000; // after a failure, ask the map service again at most once a minute
 
 let library;
@@ -30,25 +31,33 @@ export function createMap({ onTap, patience = 8000 }) {
   function draw() {
     const { clientWidth: w, clientHeight: t } = drawn, points = located(data.points), steps = sideSteps(points);
     if (!w || !t) return;
-    const at = new Map(project(points, w, t, 40, points.filter(p => !p.faded)).map((q, i) => [points[i].id, { ...q, x: q.x + steps[i] * 18 }])), taken = [];
+    const at = new Map(project(points, w, t, 40, points.filter(p => !p.faded)).map((q, i) => [points[i].id, { ...q, x: q.x + steps[i] * 18 }]));
     const lines = data.lines.map(l => svg('polyline', { points: l.ids.map(id => at.get(id)).filter(Boolean).map(q => q.x + ',' + q.y).join(' '), fill: 'none', stroke: colourOf(l.colour), 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(l.dotted ? { 'stroke-dasharray': '1 7' } : {}) }));
-    const pins = points.map((p, i) => {
+    const pins = points.map(p => {
       const q = at.get(p.id), b = pin(p);
       b.style.left = q.x + 'px';
       b.style.top = q.y + 'px';
-      if (!p.n) return b;
-      // Names help when there are no streets. One that would cover another is left out; the number is still there.
-      const long = Math.min(p.name.length * 7.5 + 8, w * 0.45), beside = q.x > w / 2 ? ['left', 'right'] : ['right', 'left'];
-      const boxes = { left: { x: q.x - 18 - long, y: q.y - 10 }, right: { x: q.x + 18, y: q.y - 10 }, below: { x: q.x - long / 2, y: q.y + 15 }, above: { x: q.x - long / 2, y: q.y - 35 } };
-      const others = [...taken, ...points.filter((_, j) => j !== i).map(o => { const z = at.get(o.id); return { x: z.x - 13, y: z.y - 13, long: 26, high: 26 }; })];
-      const free = b => b.x >= 2 && b.y >= 2 && b.x + long <= w - 2 && b.y + 20 <= t - 2 && !others.some(o => b.x < o.x + o.long && o.x < b.x + long && b.y < o.y + o.high && o.y < b.y + 20);
-      const side = [...beside, 'below', 'above'].find(s => free(boxes[s]));
-      if (!side) return b;
-      taken.push({ ...boxes[side], long, high: 20 });
-      const x = { left: q.x - 18, right: q.x + 18 }[side] ?? q.x, y = { below: q.y + 25, above: q.y - 25 }[side] ?? q.y;
-      return [b, h('span', { class: 'pin-label ' + side, style: { left: x + 'px', top: y + 'px' }, 'aria-hidden': 'true' }, p.name)];
+      return b;
     });
-    drawn.replaceChildren(svg('svg', { width: w, height: t, 'aria-hidden': 'true' }, lines), ...pins.flat());
+    drawn.replaceChildren(svg('svg', { width: w, height: t, 'aria-hidden': 'true' }, lines), ...pins, ...names(points, at, w, t).map(n => label(n, n.x, n.y)));
+  }
+
+  const label = ({ name, side }, x, y) => h('span', { class: 'pin-label ' + side, style: { left: x + 'px', top: y + 'px' }, 'aria-hidden': 'true' }, name);
+
+  /** Where the names of numbered stops fit. One that would cover another name or stop is left out; the number is still there. */
+  function names(points, at, w, t) {
+    const long = p => Math.min(p.name.length * 7.5 + 8, w * 0.45), mark = p => { const q = at.get(p.id); return { id: p.id, x: q.x - 13, y: q.y - 13, long: 26, high: 26 }; };
+    const taken = [...points.map(mark), ...points.filter(p => !p.n && !p.faded).map(p => { const q = at.get(p.id); return { x: q.x - long(p) / 2, y: q.y + 9, long: long(p), high: 20 }; })], out = [];
+    for (const p of points.filter(p => p.n)) {
+      const q = at.get(p.id), size = long(p);
+      const boxes = { left: { x: q.x - 18 - size, y: q.y - 10 }, right: { x: q.x + 18, y: q.y - 10 }, below: { x: q.x - size / 2, y: q.y + 15 }, above: { x: q.x - size / 2, y: q.y - 35 } };
+      const free = b => b.x >= 2 && b.y >= 2 && b.x + size <= w - 2 && b.y + 20 <= t - 2 && !taken.some(o => o.id !== p.id && b.x < o.x + o.long && o.x < b.x + size && b.y < o.y + o.high && o.y < b.y + 20);
+      const side = [...(q.x > w / 2 ? ['left', 'right'] : ['right', 'left']), 'below', 'above'].find(s => free(boxes[s]));
+      if (!side) continue;
+      taken.push({ ...boxes[side], long: size, high: 20 });
+      out.push({ id: p.id, name: p.name, side, x: { left: q.x - 18, right: q.x + 18 }[side] ?? q.x, y: { below: q.y + 25, above: q.y - 25 }[side] ?? q.y });
+    }
+    return out;
   }
 
   function useDrawn(why) {
@@ -97,6 +106,7 @@ export function createMap({ onTap, patience = 8000 }) {
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
       map.on('error', e => { if (!ready) fail(e.error); });
+      map.on('moveend', nameStops);
       map.on('style.load', () => {
         clearTimeout(timer);
         starting = false;
@@ -125,6 +135,16 @@ export function createMap({ onTap, patience = 8000 }) {
     markers.forEach(m => m.remove());
     markers = points.map((p, i) => new gl.Marker({ element: pin(p), offset: [steps[i] * 18, 0] }).setLngLat([p.lon, p.lat]).addTo(map));
     fit(points);
+    nameStops();
+  }
+
+  /** On a large map with streets the stops have names too. They are placed again after the map moved. */
+  function nameStops() {
+    const { clientWidth: w, clientHeight: t } = live;
+    live.querySelectorAll('.pin-label').forEach(e => e.remove());
+    if (!ready || w < NAMES_FROM) return;
+    const points = located(data.points), steps = sideSteps(points), at = new Map(points.map((p, i) => { const q = map.project([p.lon, p.lat]); return [p.id, { x: q.x + steps[i] * 18, y: q.y }]; }));
+    for (const n of names(points, at, w, t)) { const q = at.get(n.id); markers[points.findIndex(p => p.id === n.id)].getElement().append(label(n, n.x - q.x + 22, n.y - q.y + 22)); }
   }
 
   function fit(all) {
@@ -144,7 +164,14 @@ export function createMap({ onTap, patience = 8000 }) {
   const online = () => { failedAt = -Infinity; start(); }, offline = () => { starting = false; stop(); useDrawn(OFFLINE); };
   addEventListener('online', online);
   addEventListener('offline', offline);
-  const size = new ResizeObserver(() => { if (ready) { map.resize(); fit(located(data.points)); } else draw(); });
+  let width = 0;
+  const size = new ResizeObserver(() => {
+    if (!ready) { draw(); return; }
+    map.resize();
+    if (width !== drawn.clientWidth) { width = drawn.clientWidth; fitted = ''; } // turned, or another window size
+    fit(located(data.points));
+    nameStops();
+  });
   size.observe(drawn);
 
   return {
