@@ -1,0 +1,21 @@
+# Friendly Planner: what matters
+
+**For** one person planning their own trips on an iPhone and an iPad. They are not a programmer, so explain things in plain words.
+
+**What they care about**
+
+1. Planning at home is comfortable, and travelling with it is calm.
+2. The plan is never lost.
+3. A guess never looks like a fact: travel times say "Estimate", "You entered" or "Unknown".
+4. It looks calm and Apple-like.
+
+**How the code is organized**
+
+- `js/model`: the trip record and the only commands that may change it. Pure functions.
+- `js/schedule`: turns the record into dates, times, warnings and totals. Pure functions.
+- `js/store`: saving on the device, earlier versions, the backup file.
+- `js/services`: one small part for each outside service. All requests go through `net.js`.
+- `js/ui`: one file per screen. Every screen draws from the same calculated view.
+- `tests/unit` runs in Node. The other tests open the app in Chromium.
+
+There is no build step and nothing to install. The app shares its web address with the owner's other app, Frameroll, so storage and cache names start with `friendly-planner`, and other names are never touched.
