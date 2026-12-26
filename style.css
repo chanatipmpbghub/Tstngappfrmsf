@@ -154,3 +154,25 @@ dialog.panel::backdrop { background: var(--shade); }
 }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* The map */
+.map { display: flex; flex-direction: column; }
+.map-frame { position: relative; height: 13.125rem; overflow: hidden; background: var(--land); }
+.map-live, .map-drawn { position: absolute; inset: 0; }
+.map[data-mode="live"] .map-drawn, .map[data-mode="drawn"] .map-live { visibility: hidden; }
+.map-drawn svg { position: absolute; inset: 0; }
+.map-note { padding: .5rem 1.25rem .625rem; font-size: .875rem; line-height: 1.35; color: var(--quiet); }
+.map-side .map { flex: 1; min-height: 0; }
+.map-side .map-frame { flex: 1; height: auto; }
+.pin { position: absolute; width: 44px; height: 44px; min-width: 0; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+.map-drawn .pin { transform: translate(-50%, -50%); }
+.pin-mark { width: 1.625rem; height: 1.625rem; min-width: 26px; min-height: 26px; border-radius: 50%; background: var(--pin); color: var(--on-city); border: 2px solid var(--card); font-size: .8125rem; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; }
+.dot .pin-mark { min-width: 14px; min-height: 14px; width: 14px; height: 14px; }
+.pin-name { position: absolute; left: 50%; top: calc(50% + 9px); transform: translateX(-50%); }
+.pin-name, .pin-label { font-size: .8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--land) 82%, transparent); border-radius: 6px; padding: 1px 4px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
+.pin-label { position: absolute; transform: translateY(-50%); pointer-events: none; }
+.pin-label.left { transform: translate(-100%, -50%); }
+.pin-label.below, .pin-label.above { transform: translate(-50%, -50%); }
+.pin.faded { opacity: .4; }
+.map .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--card) 80%, transparent); font-size: 11px; color: var(--text); }
+.map .maplibregl-ctrl-attrib a { color: inherit; }
