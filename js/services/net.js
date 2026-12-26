@@ -20,14 +20,17 @@ const laneOf = service => {
   return lanes.get(service);
 };
 
-/** Returns the JSON answer. Throws ServiceError, or AbortError when cancelled. */
+/**
+ * Returns the answer, as JSON unless `read` takes something else out of it. Throws ServiceError, or AbortError when cancelled.
+ * key: the name it is saved under. gap: the time until the next question to this service.
+ */
 export async function ask(service, url, {
-  signal, cache, ttlDays = 30, timeout = 10000,
+  signal, cache, key = url, ttlDays = 30, timeout = 10000, gap = GAP, headers, read = r => r.json(),
   fetchFn = (...a) => fetch(...a), now = Date.now,
   sleep = ms => new Promise(r => setTimeout(r, ms)),
   online = () => globalThis.navigator?.onLine !== false
 } = {}) {
-  const saved = async () => { try { return await cache?.get(url); } catch { return undefined; } };
+  const saved = async () => { try { return await cache?.get(key); } catch { return undefined; } };
   const fresh = s => s && now() - s.at < ttlDays * DAY;
 
   const before = await saved();
@@ -38,8 +41,8 @@ export async function ask(service, url, {
     signal?.throwIfAborted();
     const meanwhile = await saved();
     if (fresh(meanwhile)) return meanwhile.data;
-    const data = await request(lane, url, { signal, timeout, fetchFn, now, sleep, online });
-    try { await cache?.set(url, { at: now(), data }); } catch { /* an answer that cannot be saved is still an answer */ }
+    const data = await request(lane, url, { signal, timeout, gap, headers, read, fetchFn, now, sleep, online });
+    try { await cache?.set(key, { at: now(), data }); } catch { /* an answer that cannot be saved is still an answer */ }
     return data;
   });
   lane.chain = turn.catch(() => {});
@@ -50,17 +53,17 @@ export async function ask(service, url, {
   }
 }
 
-async function request(lane, url, { signal, timeout, fetchFn, now, sleep, online }) {
+async function request(lane, url, { signal, timeout, gap, headers, read, fetchFn, now, sleep, online }) {
   if (!online()) throw new ServiceError('offline');
   for (let attempt = 1; ; attempt++) {
     const wait = lane.next - now();
     if (wait > LONGEST_WAIT) throw new ServiceError('busy');
     if (wait > 0) await sleep(wait);
     signal?.throwIfAborted();
-    lane.next = now() + GAP;
+    lane.next = now() + gap;
 
     let res, data;
-    try { [res, data] = await fetchInTime(url, { signal, timeout, fetchFn, online }); } catch (e) {
+    try { [res, data] = await fetchInTime(url, { signal, timeout, headers, read, fetchFn, online }); } catch (e) {
       // Browsers hide some refusals and show them as plain failures, so every failure slows us down.
       if (e.kind === 'down') lane.next = now() + Math.min(LONGEST_WAIT, GAP * 2 ** ++lane.failures);
       throw e;
@@ -79,7 +82,7 @@ async function request(lane, url, { signal, timeout, fetchFn, now, sleep, online
 }
 
 /** The answer and what it holds, both within the time. What it holds is undefined when it cannot be read. */
-async function fetchInTime(url, { signal, timeout, fetchFn, online }) {
+async function fetchInTime(url, { signal, timeout, headers, read, fetchFn, online }) {
   const stop = new AbortController();
   let timer, cancel;
   const over = new Promise((_, reject) => {
@@ -87,13 +90,13 @@ async function fetchInTime(url, { signal, timeout, fetchFn, online }) {
     cancel = () => { reject(signal.reason); stop.abort(signal.reason); };
   });
   signal?.addEventListener('abort', cancel, { once: true });
-  const read = async () => {
-    const res = await fetchFn(url, { signal: stop.signal });
+  const both = async () => {
+    const res = await fetchFn(url, { signal: stop.signal, ...(headers ? { headers } : {}) });
     if (!res.ok) return [res];
-    try { return [res, await res.json()]; } catch (e) { if (e instanceof SyntaxError) return [res]; throw e; }
+    try { return [res, await read(res)]; } catch (e) { if (e instanceof SyntaxError) return [res]; throw e; }
   };
   try {
-    return await Promise.race([read(), over]);
+    return await Promise.race([both(), over]);
   } catch (e) {
     signal?.throwIfAborted();
     if (e instanceof ServiceError) throw e;
