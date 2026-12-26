@@ -1,10 +1,9 @@
 // Turns the trip record into dates and into the times of one day. Nothing here is stored.
 import { addDays, daysBetween, fromUtc, toUtc } from './dates.js';
-import { endpoint, journeyOf, km, ticketMins, travel, zoneOfCity } from './travel.js';
+import { NO_DATE, endpoint, journeyOf, km, ticketMins, ticketOf, travel, zoneOfCity } from './travel.js';
 
 const FREE_FROM = 30;    // minutes: shorter gaps are not worth calling free time
 const TIGHT_UNDER = 15;  // minutes to spare before a locked time
-const NO_DATE = '2001-01-01'; // stands in for the first day of a trip without dates
 
 export function dateOfDay(trip, dayId) {
   return trip.start && addDays(trip.start, trip.days.findIndex(d => d.id === dayId));
@@ -33,15 +32,31 @@ const wayHome = trip => { const from = 'city:' + trip.cities.at(-1).id; return j
  * its times are used on that day (summary.js reports the difference).
  */
 function ticketMoments(trip, [from, to], date, anchor) {
-  const ticket = journeyOf(trip, from, to)?.ticket, mins = ticketMins(ticket);
+  const ticket = ticketOf(trip, journeyOf(trip, from, to)), mins = ticketMins(ticket);
   if (mins === null) return null;
-  const { dep, arr } = ticket, zone = l => trip.start ? l.tz : 'UTC';
+  const { dep, arr } = ticket;
   if (trip.start && dep.date && arr.date) {
     const leave = toUtc(dep.date, dep.time, dep.tz);
     if (dep.date === date || arr.date === date) return { leave, arrive: leave + mins, leaveDate: dep.date, arriveDate: arr.date };
   }
-  const known = anchor === 'dep' ? toUtc(date, dep.time, zone(dep)) : toUtc(date, arr.time, zone(arr)) - mins;
-  return { leave: known, arrive: known + mins, leaveDate: fromUtc(known, zone(dep)).date, arriveDate: fromUtc(known + mins, zone(arr)).date };
+  const known = anchor === 'dep' ? toUtc(date, dep.time, dep.tz) : toUtc(date, arr.time, arr.tz) - mins;
+  return { leave: known, arrive: known + mins, leaveDate: fromUtc(known, dep.tz).date, arriveDate: fromUtc(known + mins, arr.tz).date };
+}
+
+const firstDayOf = (trip, city) => trip.days.findIndex(d => d.cityId === city.id);
+
+/** The dates a ticket without dates gets from the day it is planned on: [leaves, arrives], or null when it is on no day. */
+export function ticketDates(trip, way) {
+  const is = w => !!w && w.join() === way.join(), city = trip.cities.find((_, i) => is(wayInto(trip, i)));
+  const n = city ? firstDayOf(trip, city) : trip.cities.length && is(wayHome(trip)) ? trip.days.length - 1 : trip.days.findIndex(d => planDay(trip, d.id).rows.some(r => r.from === way[0] && r.to === way[1]));
+  const t = n >= 0 && ticketMoments(trip, way, addDays(trip.start, n), city ? 'arr' : 'dep');
+  return t ? [t.leaveDate, t.arriveDate] : null;
+}
+
+/** The date you leave a city in the evening when you sleep on the way to the next one, or null. */
+export function nightAway(trip, cityIndex) {
+  const next = trip.cities[cityIndex + 1], date = next && addDays(trip.start, firstDayOf(trip, next)), t = next && ticketMoments(trip, wayInto(trip, cityIndex + 1), date, 'arr');
+  return t && t.arriveDate === date && t.leaveDate === addDays(date, -1) ? t.leaveDate : null;
 }
 
 /** The long journeys that begin or end this day: which come first, and which close it. */
@@ -53,7 +68,7 @@ function longJourneys(trip, dayIndex, dates) {
     if (t.arriveDate === date && anchor === 'arr') first.push({ way, t });
     else if (t.leaveDate === date) last.push({ way, t });
   };
-  trip.cities.forEach((c, i) => { const way = wayInto(trip, i); if (way) put(way, trip.days.findIndex(d => d.cityId === c.id), 'arr'); });
+  trip.cities.forEach((c, i) => { const way = wayInto(trip, i); if (way) put(way, firstDayOf(trip, c), 'arr'); });
   const home = wayHome(trip);
   if (home) put(home, trip.days.length - 1, 'dep');
   return { first, last };
@@ -63,7 +78,7 @@ function longJourneys(trip, dayIndex, dates) {
 export function planDay(trip, dayId) {
   const index = trip.days.findIndex(d => d.id === dayId), day = trip.days[index], city = trip.cities.find(c => c.id === day.cityId);
   const dates = trip.days.map((_, n) => addDays(trip.start ?? NO_DATE, n)), date = dates[index];
-  const zone = tz => trip.start ? tz : 'UTC', here = zone(zoneOfCity(trip, city.id));
+  const here = zoneOfCity(trip, city.id), lockOf = i => toUtc(addDays(date, i.lock.shift ?? 0), i.lock.time, i.lock.tz ?? here);
   const items = trip.items.filter(i => i.dayId === dayId), base = 'city:' + city.id, town = day.town ? 'town:' + dayId : null;
   const { first, last } = longJourneys(trip, index, dates);
 
@@ -90,7 +105,7 @@ export function planDay(trip, dayId) {
   const rows = [], moments = new Map([...first, ...last].filter(x => x.t).map(x => [x.way.join('>'), x.t]));
   const local = (utc, tz) => { const l = fromUtc(utc, tz); return { mins: l.mins, shift: daysBetween(date, l.date) }; };
   const fixedOf = way => moments.get(way.join('>')) ?? (isShort(way) ? ticketMoments(trip, way, date, 'dep') : null);
-  const target = toUtc(date, items[0]?.lock ? items[0].lock.time : day.start, items[0]?.lock ? zone(items[0].lock.tz) : here);
+  const target = items[0]?.lock ? lockOf(items[0]) : toUtc(date, day.start, here);
   let now = startOfDay(), about = false, travelling = 0, free = 0, unknown = 0;
 
   function startOfDay() {
@@ -121,7 +136,7 @@ export function planDay(trip, dayId) {
   }
 
   function stopAt(i, n) {
-    const lock = i.lock ? toUtc(date, i.lock.time, zone(i.lock.tz)) : null, opens = lock ?? (n === 0 ? target : null);
+    const lock = i.lock ? lockOf(i) : null, opens = lock ?? (n === 0 ? target : null);
     const gap = opens === null ? 0 : opens - now, waited = rows.length ? Math.max(0, gap) : 0;
     const late = lock === null ? 0 : Math.max(0, -gap), spare = lock !== null && rows.length && gap >= 0 && gap < TIGHT_UNDER ? gap : null;
     if (gap > 0) now = opens;
@@ -132,7 +147,7 @@ export function planDay(trip, dayId) {
     now += i.mins;
   }
 
-  function zoneAt(ref, printed) { return zone(printed?.tz ?? endpoint(trip, ref).tz); }
+  function zoneAt(ref, printed) { return printed?.tz ?? endpoint(trip, ref).tz; }
 
   for (const s of steps) if (s.go) goTo(s.go); else stopAt(s.stop, s.n);
 

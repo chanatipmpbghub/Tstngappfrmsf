@@ -51,7 +51,10 @@ const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const shape = fields => v => isObject(v) && Object.entries(fields).every(([k, f]) => k in v && f(v[k]));
 const table = f => v => isObject(v) && Object.values(v).every(f);
 
-const lock = shape({ date: orNull(isDate), time, tz: filled });
+/** A printed time. tz is null while the time zone there is not known yet: then it means the local time there. */
+const lock = shape({ date: orNull(isDate), time, tz: orNull(filled) });
+/** A place's locked time. shift is 1 when it is after midnight and belongs to the evening of the day before. */
+const placeLock = v => lock(v) && [undefined, 0, 1].includes(v.shift);
 const booking = shape({ state: oneOf(BOOKING_STATES), number: text, provider: text, link: text });
 const place = shape({ id: filled, name: filled, local: orNull(text), lat: orNull(between(-90, 90)), lon: orNull(between(-180, 180)), category: oneOf(CATEGORIES), address: orNull(text), source: oneOf(SOURCES), checked: orNull(isDate) });
 const ticket = shape({ number: text, provider: text, fromStop: text, toStop: text, terminal: text, dep: orNull(lock), arr: orNull(lock), booking });
@@ -61,7 +64,7 @@ const TRIP = { format: v => v === FORMAT, id: filled, name: filled, start: orNul
 const LISTS = {
   cities: { id: filled, place, nights: whole(1, 365), tz: orNull(filled) },
   days: { id: filled, cityId: text, start: time, notes: text, town: orNull(place) },
-  items: { id: filled, place, dayId: orNull(text), mins: whole(5, 1440), lock: orNull(lock), booking, visit: shape({ state: oneOf(['to-visit', 'visited', 'skipped']), at: orNull(text) }), notes: text },
+  items: { id: filled, place, dayId: orNull(text), mins: whole(5, 1440), lock: orNull(placeLock), booking, visit: shape({ state: oneOf(['to-visit', 'visited', 'skipped']), at: orNull(text) }), notes: text },
   stays: { id: filled, cityId: text, place, booking, checkIn: orNull(isDate), checkOut: orNull(isDate), inTime: orNull(time), outTime: orNull(time) },
   journeys: { id: filled, from: text, to: text, mode: orNull(oneOf(MODES)), own, ticket: orNull(ticket) },
   costs: { id: filled, of: shape({ kind: oneOf(['trip', 'item', 'stay', 'journey']), id: text }), name: text, type: oneOf(COST_TYPES), est: orNull(amount), paid: orNull(amount), cur: v => text(v) && /^[A-Z]{3}$/.test(v), rate: v => Number.isFinite(v) && v > 0, rateDate: orNull(isDate) }
@@ -111,5 +114,5 @@ export function duplicateTrip(trip, name, now) {
   const LINKS = { id: renew, cityId: renew, dayId: v => v && renew(v), from: ref, to: ref };
   const copy = v => Array.isArray(v) ? v.map(copy) : !isObject(v) ? v
     : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, LINKS[k] ? LINKS[k](x) : copy(x)]));
-  return { ...copy({ ...trip, routes: {} }), routes: structuredClone(trip.routes), name, created: now, changed: now };
+  return { ...copy({ ...trip, routes: {} }), routes: structuredClone(trip.routes), name, early: null, created: now, changed: now };
 }

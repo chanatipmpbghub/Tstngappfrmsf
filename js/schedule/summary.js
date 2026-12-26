@@ -1,33 +1,41 @@
 // What the whole trip looks like: conflicts, totals, status, and the one view every screen reads.
 import { addDays, dayName, daysBetween, range } from './dates.js';
-import { cityDates, dateOfDay, planDay } from './plan.js';
+import { cityDates, dateOfDay, nightAway, planDay } from './plan.js';
 import { endpoint, km } from './travel.js';
 
 const UPCOMING_FROM = 14; // days before the first day
 const REMIND_AFTER = 7, REMIND_WHILE_TRAVELLING = 2; // days without a backup
 
-/** Booked things whose printed dates differ from the plan. `plan` is null when it has no place in the plan. */
-export function conflicts(trip, days = trip.days.map(d => planDay(trip, d.id))) {
-  if (!trip.start) return [];
-  const out = [], dates = new Map(cityDates(trip).map(c => [c.cityId, c]));
-  const add = (kind, id, name, booked, plan) => out.push({ key: kind + ':' + id, kind, id, name, booked, plan });
+const planned = trip => trip.days.map(d => planDay(trip, d.id));
+const isOn = (days, j) => days.filter(d => d.rows.some(r => r.from === j.from && r.to === j.to));
+/** Things that cost money or are booked stay in the sums, and can be found, when the plan no longer has them. */
+const mustKeep = (trip, j) => j.ticket?.booking.state === 'booked' || trip.costs.some(c => c.of.id === j.id && c.paid !== null);
+
+/**
+ * Booked things whose printed dates differ from the plan. `plan` is null when it has no place in the plan,
+ * and `booked` is null when it has no date.
+ */
+export function conflicts(trip, days = planned(trip)) {
+  const out = [], add = (kind, id, name, booked, plan) => out.push({ key: kind + ':' + id, kind, id, name, booked, plan }), nameOf = j => j.ticket?.number || 'Your ticket';
+  const off = trip.journeys.filter(j => mustKeep(trip, j) && !isOn(days, j).length).map(j => [j, j.ticket?.dep?.date]), addOff = () => off.forEach(([j, on]) => add('journey', j.id, nameOf(j), on ? dayName(on) : null, null));
+  if (!trip.start) { addOff(); return out; }
+  const dates = new Map(cityDates(trip).map((c, i) => [c.cityId, { ...c, away: nightAway(trip, i) }]));
 
   for (const s of trip.stays) {
     if (s.booking.state !== 'booked' || !s.checkIn || !s.checkOut) continue;
     const c = dates.get(s.cityId);
-    if (s.checkIn !== c.from || s.checkOut !== c.to) add('stay', s.id, s.place.name, range(s.checkIn, s.checkOut), range(c.from, c.to));
+    if (s.checkIn !== c.from || (s.checkOut !== c.to && s.checkOut !== c.away)) add('stay', s.id, s.place.name, range(s.checkIn, s.checkOut), range(c.from, c.to));
   }
   for (const i of trip.items) {
     if (!i.lock?.date) continue;
-    const plan = i.dayId && dateOfDay(trip, i.dayId);
+    const plan = i.dayId && addDays(dateOfDay(trip, i.dayId), i.lock.shift ?? 0);
     if (plan ? plan !== i.lock.date : i.booking.state === 'booked') add('place', i.id, i.place.name, dayName(i.lock.date), plan && dayName(plan));
   }
   for (const j of trip.journeys) {
-    const { dep, arr, number, booking } = j.ticket ?? {};
-    if (!dep?.date || !arr?.date) continue;
-    const on = days.filter(d => d.rows.some(r => r.from === j.from && r.to === j.to)).map(d => d.date);
-    if (on.length ? !on.includes(dep.date) && !on.includes(arr.date) : booking.state === 'booked') add('journey', j.id, number || 'Your ticket', dayName(dep.date), on.length ? dayName(on.at(-1)) : null);
+    const { dep, arr } = j.ticket ?? {}, on = isOn(days, j).map(d => d.date);
+    if (dep?.date && arr?.date && on.length && !on.includes(dep.date) && !on.includes(arr.date)) add('journey', j.id, nameOf(j), dayName(dep.date), dayName(on.at(-1)));
   }
+  addOff();
   return out;
 }
 
@@ -46,14 +54,14 @@ export function furtherFromNextStop(before, after, cityId) {
 }
 
 /** Rough cost in the home currency. Things without a price are counted, never treated as free. */
-export function totals(trip) {
-  const ideas = new Set(trip.items.filter(i => i.dayId === null).map(i => i.id));
-  const costs = trip.costs.filter(c => c.of.kind !== 'item' || !ideas.has(c.of.id)), priced = new Set(costs.map(c => c.of.id));
+export function totals(trip, days = planned(trip)) {
+  const used = trip.journeys.filter(j => mustKeep(trip, j) || isOn(days, j).length), out = new Set([...trip.items.filter(i => i.dayId === null), ...trip.journeys.filter(j => !used.includes(j))].map(x => x.id));
+  const costs = trip.costs.filter(c => !out.has(c.of.id)), priced = new Set(costs.map(c => c.of.id));
   const sum = f => Math.round(costs.reduce((n, c) => n + (f(c) ?? 0) * c.rate, 0));
   const about = sum(c => c.paid ?? c.est), needsPrice = b => b && b.state !== 'none';
   const unpriced = trip.cities.filter(c => !priced.has(trip.stays.find(s => s.cityId === c.id)?.id)).length
     + trip.items.filter(i => i.dayId !== null && needsPrice(i.booking) && !priced.has(i.id)).length
-    + trip.journeys.filter(j => needsPrice(j.ticket?.booking) && !priced.has(j.id)).length;
+    + used.filter(j => needsPrice(j.ticket?.booking) && !priced.has(j.id)).length;
   const byType = [...new Set(costs.map(c => c.type))].map(type => ({ type, about: sum(c => c.type === type ? c.paid ?? c.est : 0) })).filter(x => x.about > 0).sort((a, b) => b.about - a.about);
   return { about, paid: sum(c => c.paid), byType, left: trip.budget === null ? null : Math.round(trip.budget - about), unpriced };
 }
@@ -99,7 +107,7 @@ export function tripView(trip, today) {
   return {
     trip, today, end, cities, days,
     status: status(trip, today), countdown: countdown(trip, today), range: trip.start && range(trip.start, end),
-    ideas: trip.items.filter(i => i.dayId === null), totals: totals(trip), conflicts: conflicts(trip, days)
+    ideas: trip.items.filter(i => i.dayId === null), totals: totals(trip, days), conflicts: conflicts(trip, days)
   };
 }
 

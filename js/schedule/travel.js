@@ -1,6 +1,7 @@
 // Getting from one point to the next: distance, usual speeds, and honest labels.
 import { toUtc } from './dates.js';
 
+export const NO_DATE = '2001-01-01'; // stands in for the first day of a trip without dates
 const FAR = 30;  // km: beyond this there is no honest guess for trains and buses
 const WALK = 2;  // km: under this, walking is suggested
 const DETOUR = 1.3;
@@ -51,14 +52,29 @@ export function zoneOfCity(trip, cityId) {
   return trip.tz;
 }
 
+/** The zone where a journey's end is, or null while it is only a guess. */
+export function knownZone(trip, ref) {
+  if (ref.startsWith('home:')) return trip.tz;
+  const [kind, id] = ref.includes(':') ? ref.split(':') : ['item', ref], dayId = kind === 'town' ? id : trip.items.find(i => i.id === id)?.dayId;
+  const cityId = kind === 'city' ? id : trip.days.find(d => d.id === dayId)?.cityId;
+  return trip.cities.find(c => c.id === cityId)?.tz ?? null;
+}
+
 export const journeyOf = (trip, from, to) => trip.journeys.find(j => j.from === from && j.to === to) ?? null;
 
-/** Minutes between the two times on a ticket, or null when it has no times. */
+/** A journey's ticket. Times printed without a known zone get the best guess of today, which is never stored. */
+export function ticketOf(trip, j) {
+  const fill = (m, ref) => m && { ...m, tz: m.tz ?? endpoint(trip, ref).tz };
+  return j?.ticket ? { ...j.ticket, dep: fill(j.ticket.dep, j.from), arr: fill(j.ticket.arr, j.to) } : null;
+}
+
+/** Minutes between the two times on a ticket from ticketOf(), or null when it has no times, or impossible ones. */
 export function ticketMins(ticket) {
   const { dep, arr } = ticket ?? {};
   if (!dep || !arr) return null;
-  if (dep.date && arr.date) return toUtc(arr.date, arr.time, arr.tz) - toUtc(dep.date, dep.time, dep.tz);
-  return ((arr.time - dep.time) % 1440 + 1440) % 1440;
+  const between = (a, b) => toUtc(b, arr.time, arr.tz) - toUtc(a, dep.time, dep.tz);
+  if (dep.date && arr.date) return between(dep.date, arr.date) > 0 ? between(dep.date, arr.date) : null;
+  return (between(NO_DATE, NO_DATE) % 1440 + 1440) % 1440;
 }
 
 /** The time for one way of travelling, whatever is chosen. */
@@ -77,6 +93,6 @@ export function travelBy(trip, from, to, mode) {
 export function travel(trip, from, to) {
   const j = journeyOf(trip, from, to), a = endpoint(trip, from), b = endpoint(trip, to);
   const mode = j?.mode ?? (from.startsWith('home:') || to.startsWith('home:') ? 'plane' : defaultMode(km(a, b)));
-  const ticket = j?.ticket ?? null, fixed = ticketMins(ticket);
+  const ticket = ticketOf(trip, j), fixed = ticketMins(ticket);
   return fixed === null ? { ...travelBy(trip, from, to, mode), ticket } : { mode, mins: fixed, km: km(a, b), label: 'You entered', ticket };
 }

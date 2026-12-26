@@ -41,9 +41,9 @@ export function segments(label, options, value, onPick) {
 export const timeOf = input => { const m = /^(\d\d):(\d\d)/.exec(input.value); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 export const dateOf = input => input.value || null;
 
-/** Reads "1,500" or "1500.50". null when empty. Throws words for the person. */
+/** Reads "1,500", "1500.50" or "0,25". null when empty. Throws words for the person. */
 export function amountOf(input, what = 'price') {
-  const text = input.value.trim().replace(/[\s,](?=\d{3}(\D|$))/g, '').replace(',', '.');
+  const plain = input.value.replace(/\s/g, ''), text = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(plain) ? plain.replaceAll(',', '') : plain.replace(',', '.');
   if (!text) return null;
   const n = Number(text);
   if (!Number.isFinite(n) || n < 0) throw new Error(`The ${what} must be a number.`);

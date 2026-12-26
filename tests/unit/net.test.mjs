@@ -117,3 +117,20 @@ test('after each failure the next question waits longer, until one works', async
   await ask(w.service, 'https://x/5', w.opts);
   assert.deepEqual(w.starts, [0, 2000, 6000, 14000, 15000]);
 });
+
+test('an answer that stops halfway ends the waiting, and the next question gets its turn', async () => {
+  const w = world(), half = { ok: true, status: 200, headers: new Headers(), json: () => new Promise(() => {}) };
+  let first = true;
+  w.opts.fetchFn = async () => first ? (first = false, half) : new Response('"next"');
+  const stuck = ask(w.service, 'https://x/a', { ...w.opts, timeout: 40 }), next = ask(w.service, 'https://x/b', w.opts);
+  await assert.rejects(stuck, e => e.kind === 'down');
+  assert.equal(await next, 'next');
+});
+
+test('cancelling works while the answer is still being read', async () => {
+  const w = world(), stop = new AbortController();
+  w.opts.fetchFn = async () => ({ ok: true, status: 200, headers: new Headers(), json: () => new Promise(() => {}) });
+  const p = ask(w.service, 'https://x/a', { ...w.opts, signal: stop.signal });
+  setTimeout(() => stop.abort(), 20);
+  await assert.rejects(p, e => e.name === 'AbortError');
+});

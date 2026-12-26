@@ -59,8 +59,8 @@ async function request(lane, url, { signal, timeout, fetchFn, now, sleep, online
     signal?.throwIfAborted();
     lane.next = now() + GAP;
 
-    let res;
-    try { res = await fetchInTime(url, { signal, timeout, fetchFn, online }); } catch (e) {
+    let res, data;
+    try { [res, data] = await fetchInTime(url, { signal, timeout, fetchFn, online }); } catch (e) {
       // Browsers hide some refusals and show them as plain failures, so every failure slows us down.
       if (e.kind === 'down') lane.next = now() + Math.min(LONGEST_WAIT, GAP * 2 ** ++lane.failures);
       throw e;
@@ -73,17 +73,27 @@ async function request(lane, url, { signal, timeout, fetchFn, now, sleep, online
       continue;
     }
     if (!res.ok) throw new ServiceError('down', 'HTTP ' + res.status);
-    try { return await res.json(); } catch { signal?.throwIfAborted(); throw new ServiceError('bad'); }
+    if (data === undefined) throw new ServiceError('bad');
+    return data;
   }
 }
 
+/** The answer and what it holds, both within the time. What it holds is undefined when it cannot be read. */
 async function fetchInTime(url, { signal, timeout, fetchFn, online }) {
-  const stop = new AbortController(), cancel = () => stop.abort(signal.reason);
+  const stop = new AbortController();
+  let timer, cancel;
+  const over = new Promise((_, reject) => {
+    timer = setTimeout(() => { reject(new ServiceError('down', 'no answer')); stop.abort(); }, timeout);
+    cancel = () => { reject(signal.reason); stop.abort(signal.reason); };
+  });
   signal?.addEventListener('abort', cancel, { once: true });
-  let timer;
-  const late = new Promise((_, reject) => { timer = setTimeout(() => { reject(new ServiceError('down', 'no answer')); stop.abort(); }, timeout); });
+  const read = async () => {
+    const res = await fetchFn(url, { signal: stop.signal });
+    if (!res.ok) return [res];
+    try { return [res, await res.json()]; } catch (e) { if (e instanceof SyntaxError) return [res]; throw e; }
+  };
   try {
-    return await Promise.race([fetchFn(url, { signal: stop.signal }), late]);
+    return await Promise.race([read(), over]);
   } catch (e) {
     signal?.throwIfAborted();
     if (e instanceof ServiceError) throw e;

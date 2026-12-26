@@ -1,9 +1,13 @@
 // Every way a trip can change. Each command works on a copy and returns the words for the toast.
 // A command that returns false changed nothing. One that returns SILENT is not an Undo step.
 import { addDays, toUtc } from '../schedule/dates.js';
+import { ticketDates } from '../schedule/plan.js';
+import { endpoint, km } from '../schedule/travel.js';
 import { BOOKING_STATES, COST_TYPES, MODES, daysWanted, isDate, newBooking, newDay, newId, newPlace, refExists } from './record.js';
 
 const SILENT = Symbol('silent');
+const SAME_SPOT = 0.3; // km
+const MOST_APART = 1560; // minutes between the clocks of any two places
 const USUAL_STAY = { Indoors: 90, Nature: 60, Food: 60, Other: 60 };
 
 const need = (ok, why) => { if (!ok) throw new Error(why); };
@@ -53,10 +57,40 @@ function fixDays(t) {
   return moved;
 }
 
-/** Restores the days, removes loose journeys, and says in words what else that changed. */
-function settle(t, bookings = []) {
-  const moved = fixDays(t);
-  return wentToIdeas(moved) + notCancelled([...bookings, ...dropLooseJourneys(t)]);
+const tripGone = town => town ? ` The day trip to ${town.name} is gone.` : '';
+const addLine = (text, line) => text ? text + '\n' + line : line;
+
+/** What was typed on a removed day is kept: from the last day on the new last day, from other days in the notes of the trip. */
+function keepNotes(t, old, left) {
+  const last = t.days.at(-1), end = old.at(-1), numbers = [];
+  let says = '';
+  for (const d of old.filter(d => !t.days.includes(d))) {
+    if (d === end && last) {
+      if (!old.includes(last)) last.start = d.start;
+      if (d.notes) { last.notes = addLine(last.notes, d.notes); says += ` The notes of the last day are on Day ${t.days.length}.`; }
+    } else if (d.notes) {
+      const n = old.indexOf(d) + 1;
+      t.notes = addLine(t.notes, `${[...t.cities, left].find(c => c?.id === d.cityId).place.name}, Day ${n}: ${d.notes}`);
+      numbers.push('Day ' + n);
+    }
+    says += tripGone(d.town);
+  }
+  return says + (numbers.length ? ` The notes of ${listNames(numbers)} are in the notes of the trip.` : '');
+}
+
+/** Restores the days, removes loose journeys, and says in words what else that changed. `left` is a city that was just removed. */
+function settle(t, bookings = [], left = null) {
+  const old = t.days, moved = fixDays(t);
+  return wentToIdeas(moved) + keepNotes(t, old, left) + notCancelled([...bookings, ...dropLooseJourneys(t)]);
+}
+
+/** Minutes typed for the way to one hotel say nothing about another. Those to the next city stay. */
+function forgetWays(t, cityId, was) {
+  const ref = 'city:' + cityId, now = endpoint(t, ref), stay = t.stays.find(s => s.cityId === cityId);
+  if (!(km(was, now) > SAME_SPOT) && (was.name === now.name || (stay && stay.place.lat !== null))) return '';
+  const old = t.journeys.filter(j => (j.from === ref || j.to === ref) && ![j.from, j.to].every(r => /^(city|home):/.test(r)) && Object.keys(j.own).length);
+  for (const j of old) j.own = {};
+  return old.length ? ' The times you typed to and from the old hotel are gone.' : '';
 }
 
 function putItem(t, i, dayId, index) {
@@ -99,10 +133,16 @@ export const COMMANDS = {
   setStart(t, { date }) {
     need(date === null || isDate(date), 'Not a date');
     if (date === t.start) return false;
-    if (t.start === null) t.days.forEach((d, n) => {
-      for (const i of t.items) if (i.dayId === d.id && i.lock && i.lock.date === null) i.lock.date = addDays(date, n);
-    });
+    const first = t.start === null;
     t.start = date;
+    t.early = null;
+    if (first) {
+      t.days.forEach((d, n) => { for (const i of t.items) if (i.dayId === d.id && i.lock && i.lock.date === null) i.lock.date = addDays(date, n + (i.lock.shift ?? 0)); });
+      for (const { from, to, ticket } of t.journeys) {
+        const on = ticket?.dep && ticket.arr && !ticket.dep.date && ticketDates(t, [from, to]);
+        if (on) [ticket.dep.date, ticket.arr.date] = on;
+      }
+    }
     return date ? 'Every day has moved.' : 'The trip has no first day now.';
   },
 
@@ -134,18 +174,20 @@ export const COMMANDS = {
   removeCity(t, { cityId }) {
     const c = city(t, cityId);
     t.cities = t.cities.filter(x => x !== c);
-    return `${c.place.name} removed.` + settle(t, dropStay(t, cityId));
+    return `${c.place.name} removed.` + settle(t, dropStay(t, cityId), c);
   },
 
   cityToDayTrip(t, { cityId }) {
     const c = city(t, cityId), n = t.cities.indexOf(c), before = t.cities[n - 1];
     need(before && c.nights === 1, 'Only a city with one night, after another city, can become a day trip');
-    const mine = t.days.filter(d => d.cityId === cityId);
+    const mine = t.days.filter(d => d.cityId === cityId), old = mine[0].town;
+    mine[0].town = null;
+    const kept = dropLooseJourneys(t); // the ways of the day trip that this one replaces
     for (const d of mine) d.cityId = before.id;
     mine[0].town = c.place;
     before.nights += 1;
     t.cities.splice(n, 1);
-    return `${c.place.name} is now a day trip from ${before.place.name}.` + settle(t, dropStay(t, cityId));
+    return `${c.place.name} is now a day trip from ${before.place.name}.` + tripGone(old) + settle(t, [...kept, ...dropStay(t, cityId)]);
   },
 
   moveCity(t, { cityId, to }) {
@@ -229,7 +271,7 @@ export const COMMANDS = {
     const i = item(t, itemId);
     if (!lock && !i.lock) return false;
     need(!lock || (Number.isInteger(lock.time) && lock.time >= 0 && lock.time < 1440), 'Not a time');
-    i.lock = lock && { date: lock.date ?? null, time: lock.time, tz: lock.tz };
+    i.lock = lock && { date: lock.date ?? null, time: lock.time, tz: lock.tz ?? null, ...(lock.shift ? { shift: 1 } : {}) };
     return i.place.name + (lock ? ' has a locked time.' : ' can move again.');
   },
 
@@ -252,17 +294,18 @@ export const COMMANDS = {
   saveStay(t, { cityId, place, booking, checkIn, checkOut, inTime = null, outTime = null, cost }) {
     city(t, cityId);
     need(!checkIn || !checkOut || checkOut > checkIn, 'Check-out is before check-in');
-    const old = t.stays.find(s => s.cityId === cityId), s = old ?? { id: newId(), cityId };
+    const old = t.stays.find(s => s.cityId === cityId), was = endpoint(t, 'city:' + cityId), s = old ?? { id: newId(), cityId };
     Object.assign(s, { place: newPlace({ ...place, id: old?.place.id }), booking: newBooking(booking), checkIn, checkOut, inTime, outTime });
     if (!old) t.stays.push(s);
     setCost(t, 'stay', s.id, cost, 'stay');
-    return `${place.name} saved.`;
+    return `${place.name} saved.` + forgetWays(t, cityId, was);
   },
 
   removeStay(t, { cityId }) {
     const s = t.stays.find(x => x.cityId === cityId);
     if (!s) return false;
-    return `${s.place.name} removed.` + notCancelled(dropStay(t, cityId));
+    const was = endpoint(t, 'city:' + cityId), kept = dropStay(t, cityId);
+    return `${s.place.name} removed.` + forgetWays(t, cityId, was) + notCancelled(kept);
   },
 
   setMode(t, { from, to, mode }) {
@@ -284,7 +327,10 @@ export const COMMANDS = {
 
   saveTicket(t, { from, to, mode, ticket, cost }) {
     const j = journey(t, from, to), { dep, arr } = ticket ?? {};
-    if (dep?.date && arr?.date) need(toUtc(arr.date, arr.time, arr.tz) > toUtc(dep.date, dep.time, dep.tz), 'It arrives before it leaves');
+    if (dep?.date && arr?.date) {
+      const known = dep.tz && arr.tz, utc = m => toUtc(m.date, m.time, known ? m.tz : 'UTC');
+      need(utc(arr) > utc(dep) - (known ? 0 : MOST_APART), 'It arrives before it leaves');
+    }
     if (mode) j.mode = mode;
     j.ticket = ticket && { ...ticket, booking: newBooking(ticket.booking) };
     setCost(t, 'journey', j.id, cost, 'travel');
