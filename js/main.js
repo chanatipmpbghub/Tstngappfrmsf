@@ -8,6 +8,7 @@ import { clearSticky, hideToast, stickyToast, toast } from './ui/toast.js';
 import { createMap } from './ui/map.js';
 import { drag } from './ui/drag.js';
 import { findZones } from './zones.js';
+import { keepOffline } from './offline.js';
 import { openMenu } from './ui/menu.js';
 import { roomWords } from './ui/room.js';
 import { backUp } from './ui/share.js';
@@ -106,6 +107,7 @@ try {
   app.roomWords = await roomWords();
   if (app.roomWords) app.emit();
   document.body.dataset.ready = '';
+  keepOffline();
 } catch (e) {
   console.warn(e);
   root.replaceChildren(h('main', { class: 'page' }, h('h1', {}, 'Friendly Planner cannot start'), h('p', {}, 'This browser does not let the app save on this device. If you are in Private Browsing, open it in a normal tab.')));

@@ -21,6 +21,8 @@ class App {
   unsaved = false;
   /** Words when the room on this device is nearly full, or null. */
   roomWords = null;
+  /** Changes to the new version of the app, when one is ready. */
+  update = null;
   /** Set by the screens: say(text, { undo }) and sayUnsaved(). */
   say = () => {};
   sayUnsaved = () => {};

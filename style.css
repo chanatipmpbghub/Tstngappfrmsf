@@ -138,6 +138,7 @@ dialog.panel::backdrop { background: var(--shade); }
 @media (min-width: 600px) {
   dialog.panel { max-width: 34rem; margin: auto; border-radius: 1.375rem; }
   .panel-body, .panel form > .row { padding-bottom: 1.25rem; }
+  .scenery { height: 15rem; }
 }
 
 /* iPad, sideways: plan on the left, map on the right */
@@ -305,3 +306,10 @@ a.soft { text-decoration: none; min-height: 44px; }
 .two-lines > span { display: block; }
 .two-lines > span + span { margin-top: .5rem; }
 button.notes { width: 100%; }
+
+/* The first page in a browser tab */
+.first-page h1 { font-size: 1.5rem; }
+.first-page ol { list-style: none; margin: .25rem 0; padding: 0; text-align: left; }
+.first-page li { display: flex; gap: .75rem; align-items: center; padding: .625rem 0; border-top: 1px solid var(--line); }
+.first-page li .icon { color: var(--main); }
+.first-page .plain { align-self: center; padding: 0 1rem; }

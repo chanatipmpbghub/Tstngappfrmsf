@@ -77,18 +77,18 @@ let failed = 0;
 const queue = tests.filter(t => !only || t.name.includes(only));
 async function worker() {
   for (let t; (t = queue.shift());) {
-    const w = await world();
+    const w = await world(), began = Date.now();
     let why = '';
     try { await t.run(w); if (w.errors.length) why = 'errors on the page: ' + w.errors.join(' | '); if (w.net.unknown.length) why = 'asked unknown addresses: ' + w.net.unknown.join(' '); } catch (e) {
       why = e.message.split('\n').slice(0, 14).join('\n') + (w.errors.length ? '\npage: ' + w.errors.join(' | ') : '');
       for (const [i, pg] of w.context.pages().entries()) await pg.screenshot({ path: path.join(shots, `FAILED ${t.name.replace(/\W+/g, '-')} ${i}.png`) }).catch(() => {});
     }
-    console.log((why ? 'FAIL ' : 'ok   ') + t.name + (why ? '\n     ' + why : ''));
+    console.log((why ? 'FAIL ' : 'ok   ') + t.name + ' (' + ((Date.now() - began) / 1000).toFixed(1) + ' s)' + (why ? '\n     ' + why : ''));
     if (why) failed++;
     await w.context.close();
   }
 }
-await Promise.all([worker(), worker(), worker()]);
+await Promise.all(Array.from({ length: Number(process.env.WORKERS ?? 4) }, worker));
 console.log(`${size}: ${failed} failed`);
 await browser.close();
 web.close();
