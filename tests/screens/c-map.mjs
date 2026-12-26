@@ -22,7 +22,7 @@ async function mapPage(w, { points = TOKYO, lines = LINE, before, patience } = {
     window.map.show({ points, lines });
   }, [points, lines, patience]);
   p.mode = m => p.until(() => p.page.evaluate(m => window.map.el.dataset.mode === m, m), 'the map is ' + m, 12000);
-  p.pins = () => p.page.locator('.pin').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label'), text: e.innerText, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+  p.pins = () => p.page.locator('.pin').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute('aria-label'), text: e.querySelector('.pin-mark').innerText, x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
   p.pixel = async (x, y) => {
     const png = await p.page.screenshot({ clip: { x: x - 3, y: y - 3, width: 6, height: 6 } });
     return p.page.evaluate(async src => {
