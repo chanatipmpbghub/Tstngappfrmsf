@@ -83,6 +83,7 @@ function draw() {
   if (at) frame.scroll.scrollTop = at;
   if (key) root.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   document.title = app.trip ? app.trip.name + ' · Friendly Planner' : 'Friendly Planner';
+  if (!same) part.ready?.();
   shown = address;
   redrawPanels();
 }

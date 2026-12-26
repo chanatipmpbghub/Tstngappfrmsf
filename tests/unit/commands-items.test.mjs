@@ -130,3 +130,10 @@ test('a place can get a new position on the map', () => {
   assert.deepEqual([i.place.lat, i.place.lon, i.place.name, note], [35.7, 139.7, 'Ueno Park', 'Ueno Park has a new position.']);
   assert.throws(() => run(japan(), 'setItemPosition', { itemId: 'ueno', lat: 'x', lon: 1 }, NOW), /position/);
 });
+
+test('the start time and notes of a day are saved in one step', () => {
+  const { trip, note } = run(japan(), 'saveDay', { dayId: 'd1', start: 510, notes: 'Bring cash' }, NOW);
+  assert.deepEqual([trip.days[0].start, trip.days[0].notes, note], [510, 'Bring cash', 'Day saved.']);
+  assert.throws(() => run(japan(), 'saveDay', { dayId: 'd1', start: 1440, notes: '' }, NOW), /time/);
+  assert.equal(run(japan(), 'saveDay', { dayId: 'd1', start: 540, notes: '' }, NOW).same, true);
+});

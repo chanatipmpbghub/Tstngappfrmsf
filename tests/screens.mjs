@@ -37,7 +37,9 @@ async function world() {
 
 /** Small words for the tests: p.tap('New trip'), p.see('Day 1'). */
 function helpers(page, w) {
-  const by = name => typeof name === 'string' ? page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })) : page.getByRole('button', { name }).or(page.getByRole('link', { name }));
+  const by = (name, where = page) => typeof name === 'string' ? where.getByRole('button', { name, exact: true }).or(where.getByRole('link', { name, exact: true })) : where.getByRole('button', { name }).or(where.getByRole('link', { name }));
+  /** What a finger can reach: the top panel when one is open. */
+  const top = async () => await page.locator('dialog[open]').count() ? page.locator('dialog[open]').last() : page;
   const p = {
     page,
     /** Puts trips and settings on the device before the app opens. */
@@ -52,9 +54,9 @@ function helpers(page, w) {
     },
     async open(route = '#/') { await page.goto(w.url + route); await page.locator('body[data-ready]').waitFor(); await p.calm(); },
     calm: () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))),
-    async tap(name, nth = 0) { await by(name).nth(nth).click(); await p.calm(); },
-    async fill(label, value) { await page.getByLabel(label, { exact: true }).and(page.locator('input, textarea')).fill(value); },
-    async choose(label, value) { await page.getByLabel(label, { exact: true }).and(page.locator('select')).selectOption(value); },
+    async tap(name, nth = 0) { await by(name, await top()).nth(nth).click(); await p.calm(); },
+    async fill(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('input, textarea')).fill(value); },
+    async choose(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('select')).selectOption(value); },
     async see(text, more = {}) { await page.getByText(text, { exact: typeof text === 'string', ...more }).first().waitFor({ state: 'visible' }); },
     has: text => page.getByText(text).filter({ visible: true }).count().then(n => n > 0),
     button: by,

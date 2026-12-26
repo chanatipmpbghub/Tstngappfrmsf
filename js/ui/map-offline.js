@@ -20,11 +20,11 @@ export function sideSteps(points) {
   return points.map(p => { const k = p.lat.toFixed(4) + ',' + p.lon.toFixed(4), n = seen.get(k) ?? 0; seen.set(k, n + 1); return n; });
 }
 
-/** @returns {{x: number, y: number}[]} in a box of this size, all inside its edges */
-export function project(points, width, height, edge = 40) {
-  const at = points.map(p => [p.lon, mercator(p.lat)]);
+/** @returns {{x: number, y: number}[]} in a box of this size. All `inside` points are inside its edges. */
+export function project(points, width, height, edge = 40, inside = points) {
+  const flat = p => [p.lon, mercator(p.lat)], at = points.map(flat), main = (inside.length ? inside : points).map(flat);
   if (!at.length) return [];
-  const [x, y] = [0, 1].map(i => { const v = at.map(a => a[i]); return { from: Math.min(...v), size: Math.max(...v) - Math.min(...v) }; });
+  const [x, y] = [0, 1].map(i => { const v = main.map(a => a[i]); return { from: Math.min(...v), size: Math.max(...v) - Math.min(...v) }; });
   const smallest = 0.004; // about 400 metres, so one stop or two neighbours do not fill the picture
   const scale = Math.min((width - 2 * edge) / Math.max(x.size, smallest), (height - 2 * edge) / Math.max(y.size, smallest));
   return at.map(a => ({ x: width / 2 + (a[0] - x.from - x.size / 2) * scale, y: height / 2 + (a[1] - y.from - y.size / 2) * scale }));

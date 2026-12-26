@@ -169,12 +169,13 @@ export const COMMANDS = {
     return `Day trip to ${name} removed. Its places are still on that day.` + notCancelled(dropLooseJourneys(t));
   },
 
-  setDayStart(t, { dayId, start }) {
-    need(Number.isInteger(start) && start >= 0 && start < 1440, 'Not a time');
-    day(t, dayId).start = start;
-    return 'The day has a new start time.';
+  saveDay(t, { dayId, start, notes }) {
+    need(Number.isInteger(start) && start >= 0 && start < 1440, 'Type the time the day starts');
+    const d = day(t, dayId);
+    if (d.start === start && d.notes === notes) return false;
+    Object.assign(d, { start, notes });
+    return 'Day saved.';
   },
-  setDayNotes(t, { dayId, text }) { day(t, dayId).notes = text; return 'Notes saved.'; },
   setZone(t, { cityId, tz }) { city(t, cityId).tz = tz; return SILENT; },
 
   addItem(t, { place, dayId = null, mins }) {

@@ -12,7 +12,7 @@ const isDark = () => { const { look } = document.documentElement.dataset; return
 const colourOf = n => getComputedStyle(document.documentElement).getPropertyValue('--city-' + n).trim();
 
 /**
- * @typedef {{ id: string, n?: number, name: string, lat: number, lon: number, colour: number, faded?: boolean }} Pin With n a numbered stop, without it a dot with its name.
+ * @typedef {{ id: string, n?: number, name: string, lat: number, lon: number, colour: number, faded?: boolean }} Pin A faded pin does not decide what the map shows. With n a numbered stop, without it a dot with its name.
  * @param {{ onTap: (id: string) => void, patience?: number }} options patience: how long to wait for the streets, in milliseconds
  * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[], aim?: { lat, lon, zoom } }, fresh?: boolean): void, centre(): { lat, lon }|null, look(): void, destroy(): void }}
  */
@@ -22,15 +22,15 @@ export function createMap({ onTap, patience = 8000 }) {
   const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live, empty));
   let map = null, gl = null, ready = false, markers = [], data = { points: [], lines: [] }, fitted = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
 
-  const pin = (p, step = 0) => h('button', { type: 'button', class: 'pin' + (p.n ? '' : ' dot') + (p.faded ? ' faded' : ''), 'aria-label': p.n ? `${p.n}, ${p.name}` : p.name, style: { '--pin': `var(--city-${p.colour})`, '--step': step }, onClick: () => onTap(p.id) },
-    h('span', { class: 'pin-mark' }, p.n ? String(p.n) : ''), !p.n && h('span', { class: 'pin-name' }, p.name));
+  const pin = p => h('button', { type: 'button', class: 'pin' + (p.n ? '' : ' dot') + (p.faded ? ' faded' : ''), 'aria-label': p.n ? `${p.n}, ${p.name}` : p.name, style: { '--pin': `var(--city-${p.colour})` }, onClick: () => onTap(p.id) },
+    h('span', { class: 'pin-mark' }, p.n ? String(p.n) : ''), !p.n && !p.faded && h('span', { class: 'pin-name' }, p.name));
 
   // ---- Drawn ----
 
   function draw() {
     const { clientWidth: w, clientHeight: t } = drawn, points = located(data.points), steps = sideSteps(points);
     if (!w || !t) return;
-    const at = new Map(project(points, w, t).map((q, i) => [points[i].id, { ...q, x: q.x + steps[i] * 18 }])), taken = [];
+    const at = new Map(project(points, w, t, 40, points.filter(p => !p.faded)).map((q, i) => [points[i].id, { ...q, x: q.x + steps[i] * 18 }])), taken = [];
     const lines = data.lines.map(l => svg('polyline', { points: l.ids.map(id => at.get(id)).filter(Boolean).map(q => q.x + ',' + q.y).join(' '), fill: 'none', stroke: colourOf(l.colour), 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...(l.dotted ? { 'stroke-dasharray': '1 7' } : {}) }));
     const pins = points.map((p, i) => {
       const q = at.get(p.id), b = pin(p);
@@ -127,7 +127,8 @@ export function createMap({ onTap, patience = 8000 }) {
     fit(points);
   }
 
-  function fit(points) {
+  function fit(all) {
+    const points = all.some(p => !p.faded) ? all.filter(p => !p.faded) : [];
     const key = points.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).sort().join(' ');
     if (!live.clientWidth) return;
     if (!points.length && data.aim && fitted !== 'aim') { fitted = 'aim'; map.resize(); map.jumpTo({ center: [data.aim.lon, data.aim.lat], zoom: data.aim.zoom }); }
