@@ -3,7 +3,7 @@ import { app } from './app.js';
 import { openStore } from './store/db.js';
 import { h, button } from './ui/dom.js';
 import { icon } from './ui/icons.js';
-import { closeAllPanels, redrawPanels } from './ui/panel.js';
+import { closeAllPanels, holdForm, redrawPanels } from './ui/panel.js';
 import { clearSticky, hideToast, stickyToast, toast } from './ui/toast.js';
 import { createMap } from './ui/map.js';
 import { drag } from './ui/drag.js';
@@ -102,8 +102,9 @@ function put(where, parts) {
 }
 
 app.say = (text, { undo } = {}) => toast(text, undo && app.canUndo ? [['Undo', () => app.undo()]] : []);
-app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()], ['Back up now', () => backUp([app.trip])]]);
+app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()], ['Back up now', () => backUp(app.unsavedTrips)]]);
 app.saySaved = () => { clearSticky(); toast('Saved.'); };
+app.holds = holdForm;
 app.on(draw);
 app.on(findZones);
 wide.addEventListener('change', draw);

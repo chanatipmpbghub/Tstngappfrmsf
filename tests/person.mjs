@@ -20,7 +20,12 @@ export function person(page, w, shots) {
     },
     async open(route = '#/') { await page.goto(w.url + route); await page.locator('body[data-ready]').waitFor(); await p.calm(); },
     calm: () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))),
-    async tap(name, nth = 0) { await by(name, await top()).nth(nth).click(); await p.calm(); },
+    /** Waits for a button a finger can reach, so also for a form that is just closing. */
+    async tap(name, nth = 0) {
+      const spot = await p.until(async () => { const b = by(name, await top()).nth(nth); return await b.count() && b; }, 'a button to tap: ' + name);
+      await spot.click();
+      await p.calm();
+    },
     async fill(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('input, textarea')).fill(value); },
     async choose(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('select')).selectOption(value); },
     async see(text, more = {}) { await page.getByText(text, { exact: typeof text === 'string', ...more }).first().waitFor({ state: 'visible' }); },

@@ -10,22 +10,22 @@ import { openStart } from './menu.js';
 import { openCitySearch } from './search.js';
 import { openStayForm } from './stay.js';
 import { openTravel } from './travel.js';
-import { BOOKING_WORDS, count, dayWords, travelWords } from './words.js';
+import { BOOKING_WORDS, clashWords, count, dayWords, travelWords } from './words.js';
 
 export function render() {
   const v = app.view(), { cities, days, trip } = v;
   if (!cities.length) return { map: cityMap(v), wideMap: true, body: [trip.start && h('p', { class: 'quiet' }, `Starts ${dayName(trip.start)}.`), h('div', { class: 'card pad stack center' }, h('h2', {}, 'Where do you want to go?'), h('p', { class: 'quiet' }, 'Add a city, a town or an island. You can change everything later.'), button('Add city', addCity, { kind: 'main' }, icon('plus'), 'Add city'))] };
 
-  const list = h('div', { class: 'stack sort' }, cities.flatMap((c, i) => [cityCard(v, c, i), i < cities.length - 1 && journey(trip, 'city:' + c.id, 'city:' + cities[i + 1].id)]));
+  const list = h('div', { class: 'stack sort' }, cities.flatMap((c, i) => [cityCard(v, c, i), i < cities.length - 1 && journey(v, 'city:' + c.id, 'city:' + cities[i + 1].id)]));
   sortable(list, { onDrop: (cityId, to) => app.act('moveCity', { cityId, to }) });
   return {
     map: cityMap(v), wideMap: true,
     body: [
       trip.start ? h('p', { class: 'quiet' }, `Starts ${dayName(trip.start)}, ends ${dayName(v.end)}. Change the nights and later dates follow.`)
         : h('div', { class: 'stack' }, h('p', { class: 'quiet' }, 'No first day yet. Each city still keeps its nights.'), button('Choose the first day', openStart)),
-      journey(trip, 'home:out', 'city:' + cities[0].id, 'Getting there'),
+      journey(v, 'home:out', 'city:' + cities[0].id, 'Getting there'),
       list,
-      journey(trip, 'city:' + cities.at(-1).id, 'home:back', 'Getting home'),
+      journey(v, 'city:' + cities.at(-1).id, 'home:back', 'Getting home'),
       h('div', { class: 'row' }, button('Add city', addCity, { kind: 'soft grow' }, icon('plus'), 'Add city'), days.some(d => !d.town) && button('Add day trip', addDayTrip, { kind: 'soft grow' }, icon('plus'), 'Add day trip'))
     ]
   };
@@ -51,14 +51,14 @@ function cityCard(v, c, i) {
     c.place.lat === null && button('Not on the map yet', () => findCity(c), { kind: 'inset' }, h('span', {}, 'Not on the map yet'), h('b', {}, 'Find it')),
     button('stay' + c.id, () => openStayForm(c.id), { kind: 'inset', 'aria-label': c.stay ? `${c.stay.place.name}, ${BOOKING_WORDS[c.stay.booking.state]}` : 'Where will you stay in ' + c.name },
       h('span', {}, c.stay?.place.name ?? 'Where will you stay?'), h('b', { class: c.stay?.booking.state === 'todo' ? 'danger' : '' }, c.stay ? BOOKING_WORDS[c.stay.booking.state] : icon('plus', 18))),
-    clash && h('p', { class: 'warning' }, `Booked for ${clash.booked}. Your plan says ${clash.plan}.`),
+    clash && h('p', { class: 'warning' }, clashWords(clash)),
     trips.map(d => { const words = `Day trip to ${d.town.name}, ${d.date ? dayName(d.date) : 'Day ' + d.number}`; return button(words, () => dayTripMenu(d), { kind: 'inset thin' }, h('span', {}, words), icon('next', 18)); }));
 }
 
-function journey(trip, from, to, label) {
-  const planned = !label || journeyOf(trip, from, to), t = planned && travel(trip, from, to);
+function journey(v, from, to, label) {
+  const { trip } = v, j = journeyOf(trip, from, to), clash = j && v.conflicts.find(c => c.id === j.id), other = clash && clashWords(clash), planned = !label || j, t = planned && travel(trip, from, to);
   const words = label ? `${label}: ${planned ? travelWords(t) : 'add a flight or train'}` : travelWords(t);
-  return button(from + to, () => openTravel(from, to), { kind: 'way', 'aria-label': words }, icon(t?.mode ?? 'plane'), h('span', {}, words));
+  return button(from + to, () => openTravel(from, to), { kind: 'way', 'aria-label': [words, other].filter(Boolean).join(', ') }, icon(t?.mode ?? 'plane'), h('span', {}, words, other && h('span', { class: 'alarm' }, other)));
 }
 
 const addCity = () => openCitySearch({ title: 'Add city', onPick: place => app.act('addCity', { place }) });

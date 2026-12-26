@@ -1,17 +1,19 @@
 // One place of the plan: how long, when, booking, price, and where it stands in the day.
 import { app } from '../app.js';
-import { clock, dayName, length } from '../schedule/dates.js';
-import { zoneOfCity } from '../schedule/travel.js';
+import { addDays, dayName, length } from '../schedule/dates.js';
+import { shiftFor } from '../schedule/plan.js';
+import { knownZone } from '../schedule/travel.js';
 import { h, button } from './dom.js';
 import { icon } from './icons.js';
 import { longText, money, segments, textBox, timeBox, timeOf } from './forms.js';
 import { applePlace, googlePlace } from '../services/maplinks.js';
 import { mapButtons } from './travel.js';
 import { pinMap } from './own.js';
+import { guarded } from './guard.js';
 import { choose, openPanel } from './panel.js';
 import { priceFields } from './price.js';
 import { timeWarning, timeWords } from './days.js';
-import { BOOKING_WORDS, dayWords } from './words.js';
+import { BOOKING_WORDS, clashWords, dayWords } from './words.js';
 
 const find = id => app.trip?.items.find(i => i.id === id);
 
@@ -31,12 +33,12 @@ function body(i, close) {
     h('div', {}, i.place.local && h('p', {}, i.place.local), i.place.address && h('p', { class: 'quiet' }, i.place.address),
       row && h('p', { class: 'quiet' }, `${timeWords(row.arrive, row.dayShift, row.about)} to ${timeWords(row.leave, row.leaveShift, false)}, ${dayWords(day)}`)),
     warn && h('p', { class: 'warning' }, warn + '.'),
-    clash && h('p', { class: 'warning' }, `Booked for ${clash.booked}. ` + (clash.plan ? `Your plan says ${clash.plan}.` : 'It has no day in your plan.')),
+    clash && h('p', { class: 'warning' }, clashWords(clash)),
     h('div', { class: 'card list' },
       h('div', { class: 'line wrap' }, h('b', {}, 'Stay for'), h('span', { class: 'stepper' },
         button('less', () => app.act('setMins', { itemId, mins: i.mins - 15 }), { kind: 'step', 'aria-label': '15 minutes less', disabled: i.mins <= 15 }, '−'), h('span', { class: 'step-value', 'aria-live': 'polite' }, length(i.mins)),
         button('more', () => app.act('setMins', { itemId, mins: i.mins + 15 }), { kind: 'step', 'aria-label': '15 minutes more' }, '+'))),
-      day && h('label', { class: 'line' }, h('span', {}, h('b', {}, 'Lock this time'), h('small', {}, i.lock ? `Locked at ${clock(i.lock.time)}` : 'For a ticket or a booking')), lock)),
+      day && h('label', { class: 'line' }, h('span', {}, h('b', {}, 'Lock this time'), h('small', {}, i.lock ? `Locked at ${timeWords(i.lock.time, i.lock.shift ?? 0)}` : 'For a ticket or a booking')), lock)),
     segments('Booking', Object.entries(BOOKING_WORDS), i.booking.state, state => app.act('setBooking', { itemId, state })),
     h('div', { class: 'card list' },
       button('details', () => openDetails(i, cost), { kind: 'line', 'aria-label': details || 'Price, booking number, notes' }, h('span', { class: 'clip' }, details || 'Price, booking number, notes'), icon('next', 18)),
@@ -57,15 +59,18 @@ async function pickDay(i, close) {
 }
 
 function openLock(i, day, row) {
-  const time = timeBox('Locked time', row.arrive), city = app.trip.cities.find(c => c.id === day.cityId);
+  const time = timeBox('Locked time', row.arrive), words = h('p', { class: 'quiet', role: 'status' }), shift = () => shiftFor(row, timeOf(time.input) ?? row.arrive), date = () => day.date && addDays(day.date, shift());
+  const say = () => { words.textContent = `The time on your ticket or booking, in local time${day.date ? ', on ' + dayName(date()) : ''}. It stays at this time and date when the plan moves, and the app tells you when they no longer fit.`; };
+  time.input.addEventListener('input', say);
+  say();
   openPanel({
     title: 'Lock ' + i.place.name,
-    body: h('div', { class: 'stack' }, time, h('p', { class: 'quiet' }, `The time on your ticket or booking, in local time${day.date ? ', on ' + dayName(day.date) : ''}. It stays at this time and date when the plan moves, and the app tells you when they no longer fit.`)),
+    body: h('div', { class: 'stack' }, time, words),
     form: {
       onSave() {
         const at = timeOf(time.input);
         if (at === null) throw new Error('Type the time.');
-        return app.act('setLock', { itemId: i.id, lock: { date: day.date, time: at, tz: zoneOfCity(app.trip, city.id) } });
+        return app.act('setLock', { itemId: i.id, lock: { date: date(), time: at, tz: knownZone(app.trip, 'city:' + day.cityId), shift: shift() } });
       }
     }
   });
@@ -76,7 +81,7 @@ function openDetails(i, cost) {
   openPanel({
     title: i.place.name,
     body: h('div', { class: 'stack' }, price, number, notes),
-    form: { onSave: async () => app.act('saveDetails', { itemId: i.id, number: number.input.value.trim(), notes: notes.input.value.trim(), cost: await price.read() }) }
+    form: { onSave: guarded(() => { const x = find(i.id); return x && [x.booking.number, x.notes, app.trip.costs.find(c => c.of.id === i.id)]; }, async () => app.act('saveDetails', { itemId: i.id, number: number.input.value.trim(), notes: notes.input.value.trim(), cost: await price.read() })) }
   });
 }
 

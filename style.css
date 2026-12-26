@@ -30,6 +30,7 @@ body {
   background: var(--back); color: var(--text); overflow: hidden; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 }
 h1, h2, h3, p { margin: 0; }
+h1, h2, h3, p, .way > span, .edge > span, .line > span:first-child, .segment, .day-pick { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 h1 { font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
 h2 { font-size: 1.25rem; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
 h3 { font-size: 1.0625rem; font-weight: 600; }

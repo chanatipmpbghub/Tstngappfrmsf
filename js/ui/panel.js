@@ -21,7 +21,7 @@ export function openPanel({ title, body, form, onClose }) {
   const dialog = h('dialog', { class: 'panel', 'aria-labelledby': heading.id });
   let typed = false, saving = false;
 
-  const entry = { dialog, close, redraw };
+  const entry = { dialog, close, redraw, ask: tryClose, typed: () => typed };
   function redraw() {
     if (!live) return;
     const key = document.activeElement?.closest?.('dialog') === dialog ? document.activeElement.dataset.key : null, scroll = content.scrollTop;
@@ -79,6 +79,13 @@ export function openPanel({ title, body, form, onClose }) {
 
 export const closePanel = () => open.at(-1)?.close();
 export const closeAllPanels = () => { while (open.length) open.at(-1).close(); };
+/** Going back while a form holds typed words: asks about them, or closes what is on top of the form. False when nothing is lost. */
+export function holdForm() {
+  const n = open.findIndex(p => p.typed());
+  if (n < 0) return false;
+  if (n === open.length - 1) open[n].ask(); else open.at(-1).close();
+  return true;
+}
 export const redrawPanels = () => { for (const p of [...open]) p.redraw(); };
 
 /**

@@ -1,16 +1,17 @@
 // Plan, Days: one day as a list of times, with the map above.
 import { app } from '../app.js';
 import { clock, dayName, length } from '../schedule/dates.js';
-import { endpoint } from '../schedule/travel.js';
+import { endpoint, journeyOf } from '../schedule/travel.js';
 import { h, button } from './dom.js';
 import { sortable } from './drag.js';
 import { icon } from './icons.js';
 import { longText, timeBox, timeOf } from './forms.js';
+import { guarded } from './guard.js';
 import { openPanel } from './panel.js';
 import { openPlace } from './place.js';
 import { openStayForm } from './stay.js';
 import { openTravel } from './travel.js';
-import { BOOKING_WORDS, dayWords, travelWords } from './words.js';
+import { BOOKING_WORDS, clashWords, dayWords, travelWords } from './words.js';
 
 /** "16:40", "about 15:10", "00:30 next day". */
 export const timeWords = (mins, shift, about) => (about ? 'about ' : '') + clock(mins) + (shift > 0 ? ' next day' : shift < 0 ? ' the day before' : '');
@@ -31,7 +32,7 @@ export function render() {
   }));
 
   const list = h('div', { class: 'day-list sort' }, day.leaveAt !== null && h('p', { class: 'edge' }, icon('home', 18), `Leave ${at(day.rows[0].from).name} at ${timeWords(day.leaveAt, day.rows[0].dayShift)}`),
-    day.rows.map(r => [r.free > 0 && h('p', { class: 'free' }, 'Free time, ' + length(r.free)), r.kind === 'leg' ? leg(r) : stop(v, r, item(r.itemId))]), home(day, at));
+    day.rows.map(r => [r.free > 0 && h('p', { class: 'free' }, 'Free time, ' + length(r.free)), r.kind === 'leg' ? leg(v, r) : stop(v, r, item(r.itemId))]), home(day, at));
   sortable(list, { zones: () => [...zones.values()], onDrop: (itemId, index, zone) => app.act('moveItem', { itemId, dayId: zone ?? day.dayId, index: zone ? app.trip.items.length : index }) });
   const empty = !app.trip.items.some(i => i.dayId === day.dayId);
 
@@ -53,7 +54,7 @@ export function render() {
 
 function stop(v, r, i) {
   const clash = v.conflicts.find(c => c.kind === 'place' && c.id === i.id), sub = length(i.mins) + (i.booking.state === 'none' ? '' : ', ' + BOOKING_WORDS[i.booking.state].toLowerCase());
-  const time = i.lock ? clock(i.lock.time) : timeWords(r.arrive, r.dayShift, r.about), warn = timeWarning(r), other = clash && `Booked for ${clash.booked}. Your plan says ${clash.plan}.`;
+  const time = i.lock ? timeWords(i.lock.time, i.lock.shift ?? 0) : timeWords(r.arrive, r.dayShift, r.about), warn = timeWarning(r), other = clash && clashWords(clash);
   return h('div', { class: 'card stop', 'data-id': i.id },
     button('stop' + i.id, () => openPlace(i.id), { kind: 'stop-main', 'aria-label': [`Stop ${r.n}`, i.place.name, time, sub, i.lock && 'locked', warn, other].filter(Boolean).join(', ') },
       h('span', { class: 'number', style: { '--pin': `var(--city-${v.days.find(d => d.dayId === i.dayId).colour})` } }, String(r.n)), h('span', { class: 'time' }, time), h('span', { class: 'stop-text' }, h('b', { 'data-name': '' }, i.place.name), h('small', {}, sub), warn && h('span', { class: 'alarm' }, warn), other && h('span', { class: 'alarm' }, other)),
@@ -61,9 +62,10 @@ function stop(v, r, i) {
     h('span', { class: 'grip', 'data-grip': '', 'aria-hidden': 'true' }, icon('grip', 18)));
 }
 
-function leg(r) {
+function leg(v, r) {
+  const j = journeyOf(app.trip, r.from, r.to), clash = j && v.conflicts.find(c => c.id === j.id), other = clash && clashWords(clash);
   const words = travelWords(r.travel, r), wrong = r.late ? `It leaves ${length(r.late)} before you can be there` : r.spare !== null ? timeWarning(r) : null;
-  return button(r.from + r.to, () => openTravel(r.from, r.to), { kind: 'way', 'aria-label': [words, wrong].filter(Boolean).join(', ') }, icon(r.travel.mode), h('span', {}, words, wrong && h('span', { class: 'alarm' }, wrong)));
+  return button(r.from + r.to, () => openTravel(r.from, r.to), { kind: 'way', 'aria-label': [words, wrong, other].filter(Boolean).join(', ') }, icon(r.travel.mode), h('span', {}, words, wrong && h('span', { class: 'alarm' }, wrong), other && h('span', { class: 'alarm' }, other)));
 }
 
 /** Where the day ends, when it ends with a journey. */
@@ -94,10 +96,10 @@ const spot = ({ name, lat, lon }) => ({ name, lat, lon });
 function facts(day, item, at) {
   const locked = day.rows.find(r => r.kind === 'stop' && r.locked), city = app.view().cities.find(c => c.id === day.cityId);
   const fact = (name, words) => h('div', { class: 'card fact' }, h('small', {}, name), h('b', {}, words));
-  return h('div', { class: 'facts' }, fact('Travelling', length(day.travelling)), fact('Free time', length(day.free)), fact('First fixed time', locked ? clock(item(locked.itemId).lock.time) : 'None'), fact('Start and end', city.stay ? at('city:' + city.id).name : 'No hotel yet'));
+  return h('div', { class: 'facts' }, fact('Travelling', length(day.travelling)), fact('Free time', length(day.free)), fact('First fixed time', locked ? timeWords(item(locked.itemId).lock.time, item(locked.itemId).lock.shift ?? 0) : 'None'), fact('Start and end', city.stay ? at('city:' + city.id).name : 'No hotel yet'));
 }
 
 function openDay(day) {
   const start = timeBox('The day starts at', day.start), notes = longText('Notes', day.notes);
-  openPanel({ title: dayWords(day), body: h('div', { class: 'stack' }, start, notes), form: { onSave: () => app.act('saveDay', { dayId: day.dayId, start: timeOf(start.input), notes: notes.input.value.trim() }) } });
+  openPanel({ title: dayWords(day), body: h('div', { class: 'stack' }, start, notes), form: { onSave: guarded(() => { const d = app.trip.days.find(x => x.id === day.dayId); return d && [d.start, d.notes]; }, () => app.act('saveDay', { dayId: day.dayId, start: timeOf(start.input), notes: notes.input.value.trim() })) } });
 }

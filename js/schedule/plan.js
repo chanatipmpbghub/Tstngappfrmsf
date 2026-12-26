@@ -3,6 +3,7 @@ import { addDays, daysBetween, fromUtc, toUtc } from './dates.js';
 import { NO_DATE, endpoint, journeyOf, km, ticketMins, ticketOf, travel, zoneOfCity } from './travel.js';
 
 const FREE_FROM = 30;    // minutes: shorter gaps are not worth calling free time
+const NIGHT_UNTIL = 300; // 05:00
 const TIGHT_UNDER = 15;  // minutes to spare before a locked time
 
 export function dateOfDay(trip, dayId) {
@@ -159,6 +160,12 @@ export function planDay(trip, dayId) {
     travelling, free, unknown,
     endsAt: lastRow ? (lastRow.kind === 'leg' ? lastRow.arrive + 1440 * lastRow.arriveShift : lastRow.leave + 1440 * lastRow.leaveShift) : day.start
   };
+}
+
+/** 1 when a time typed for a stop means the night after its day, such as 00:30 for a bar, otherwise 0. */
+export function shiftFor(row, time) {
+  const at = row.arrive + 1440 * row.dayShift;
+  return (row.dayShift > 0 || time < NIGHT_UNTIL) && Math.abs(time + 1440 - at) < Math.abs(time - at) ? 1 : 0;
 }
 
 const stayIn = (trip, ref) => trip.stays.some(s => 'city:' + s.cityId === ref);

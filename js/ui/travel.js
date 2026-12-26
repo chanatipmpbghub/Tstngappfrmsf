@@ -5,13 +5,14 @@ import { appleRoute, googleRoute } from '../services/maplinks.js';
 import { asking } from '../services/online.js';
 import { route, ROUTED } from '../services/routes.js';
 import { clock, length } from '../schedule/dates.js';
-import { endpoint, journeyOf, km, routeKey, ticketMins, travel, travelBy } from '../schedule/travel.js';
+import { endpoint, journeyOf, km, knownZone, routeKey, ticketMins, ticketOf, travel, travelBy } from '../schedule/travel.js';
 import { h, button } from './dom.js';
 import { icon } from './icons.js';
 import { dateBox, dateOf, segments, textBox, timeBox, timeOf } from './forms.js';
 import { openPanel } from './panel.js';
 import { priceFields } from './price.js';
-import { MODE_NAMES } from './words.js';
+import { guarded } from './guard.js';
+import { clashWords, MODE_NAMES } from './words.js';
 
 const isHome = ref => ref.startsWith('home:');
 const isLong = (from, to) => [from, to].every(r => /^(city|home):/.test(r));
@@ -24,10 +25,11 @@ export function openTravel(from, to) {
 }
 
 function body(from, to) {
-  const { trip } = app, now = travel(trip, from, to), j = journeyOf(trip, from, to), own = j?.own[now.mode], fixed = ticketMins(j?.ticket) !== null;
+  const { trip } = app, now = travel(trip, from, to), j = journeyOf(trip, from, to), own = j?.own[now.mode], fixed = ticketMins(ticketOf(trip, j)) !== null, clash = j && app.view().conflicts.find(c => c.id === j.id);
   const ends = [from, to].map(r => ({ ...endpoint(trip, r), home: isHome(r) }));
   return h('div', { class: 'stack' },
     fixed && h('p', { class: 'card pad' }, h('b', {}, `Your ticket: ${clock(j.ticket.dep.time)} to ${clock(j.ticket.arr.time)}`), h('br'), h('small', {}, 'These times count, not the estimate.')),
+    clash && h('p', { class: 'warning' }, clashWords(clash)),
     h('div', { class: 'card list' }, MODES.map(mode => {
       const t = travelBy(trip, from, to, mode), time = t.mins === null ? 'Unknown' : length(t.mins), says = t.mins === null ? 'Check a map' : t.label;
       return button(mode, () => app.act('setMode', { from, to, mode }), { kind: 'line mode', 'aria-pressed': String(mode === now.mode), 'aria-label': `${MODE_NAMES[mode]}, ${time}, ${says}` },
@@ -73,11 +75,11 @@ function openOwnTime(from, to, mode, own) {
     body: h('div', { class: 'stack' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, hours), h('div', { class: 'grow' }, mins)),
       own && button('Back to the estimate', () => { panel.close(); app.act('setOwn', { from, to, mode, mins: null }); }, { kind: 'plainer paper' })),
     form: {
-      onSave() {
+      onSave: guarded(() => journeyOf(app.trip, from, to)?.own, () => {
         const all = number(hours) * 60 + number(mins);
         if (!all) throw new Error('Type how long it takes.');
         return app.act('setOwn', { from, to, mode, mins: all });
-      }
+      })
     }
   });
 }
@@ -92,29 +94,29 @@ function plannedDate(from, to) {
 const zoneName = tz => tz.split('/').at(-1).replaceAll('_', ' ');
 
 function openTicket(from, to, mode) {
-  const { trip } = app, j = journeyOf(trip, from, to), old = j?.ticket, [a, b] = [from, to].map(r => endpoint(trip, r)), date = plannedDate(from, to);
+  const { trip } = app, j = journeyOf(trip, from, to), old = j?.ticket, date = plannedDate(from, to);
   const line = (label, value, props) => textBox(label, value ?? '', props);
   const provider = line('Company', old?.provider), number = line('Train or flight number', old?.number, { autocapitalize: 'characters' }), fromStop = line('From station or airport', old?.fromStop), toStop = line('To station or airport', old?.toStop), terminal = line('Terminal or platform', old?.terminal);
   const when = (word, moment, tz) => {
     const on = dateBox(`${word} on`, moment ? moment.date : date), at = timeBox(`${word} at`, moment?.time);
-    return { on, at, el: h('div', { class: 'stack' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, on), h('div', { class: 'grow' }, at)), h('p', { class: 'quiet' }, 'Local time in ' + zoneName(tz))), read: () => { const time = timeOf(at.input); return time === null ? null : { date: dateOf(on.input), time, tz }; } };
+    return { on, at, el: h('div', { class: 'stack' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, on), h('div', { class: 'grow' }, at)), h('p', { class: 'quiet' }, tz ? 'Local time in ' + zoneName(tz) : 'Local time there')), read: () => { const time = timeOf(at.input); return time === null ? null : { date: dateOf(on.input), time, tz }; } };
   };
-  const dep = when('Leaves', old?.dep, old?.dep?.tz ?? a.tz), arr = when('Arrives', old?.arr, old?.arr?.tz ?? b.tz);
+  const dep = when('Leaves', old?.dep, old?.dep?.tz ?? knownZone(trip, from)), arr = when('Arrives', old?.arr, old?.arr?.tz ?? knownZone(trip, to));
   const state = segments('Booking', [['todo', 'Not booked'], ['booked', 'Booked']], old?.booking.state === 'booked' ? 'booked' : 'todo'), ref = line('Booking number', old?.booking.number, { placeholder: 'None', autocapitalize: 'characters' });
-  const price = priceFields(j && trip.costs.find(c => c.of.kind === 'journey' && c.of.id === j.id));
+  const costOf = (t, x) => x && t.costs.find(c => c.of.kind === 'journey' && c.of.id === x.id), price = priceFields(costOf(trip, j));
 
   const panel = openPanel({
     title: 'Ticket',
     body: h('div', { class: 'stack' }, provider, number, dep.el, arr.el, fromStop, toStop, terminal, state, ref, price,
       old && button('Remove the ticket', () => { panel.close(); app.act('saveTicket', { from, to, mode, ticket: null, cost: null }); }, { kind: 'plainer paper danger' })),
     form: {
-      async onSave() {
+      onSave: guarded(() => { const x = journeyOf(app.trip, from, to); return [x?.ticket, costOf(app.trip, x)]; }, async () => {
         const [d, e] = [dep.read(), arr.read()], words = f => f.input.value.trim();
         if (!d !== !e) throw new Error('Type both times, or neither.');
         if (d && !d.date !== !e.date) throw new Error('Type both dates, or neither.');
         const ticket = { number: words(number), provider: words(provider), fromStop: words(fromStop), toStop: words(toStop), terminal: words(terminal), dep: d, arr: e, booking: { ...old?.booking, state: state.value, number: words(ref) } };
         await app.act('saveTicket', { from, to, mode, ticket, cost: await price.read() });
-      }
+      })
     }
   });
 }

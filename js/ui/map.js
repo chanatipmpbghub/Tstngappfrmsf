@@ -14,10 +14,10 @@ const colourOf = n => getComputedStyle(document.documentElement).getPropertyValu
 
 /**
  * @typedef {{ id: string, n?: number, name: string, lat: number, lon: number, colour: number, faded?: boolean }} Pin A faded pin does not decide what the map shows. With n a numbered stop, without it a dot with its name.
- * @param {{ onTap: (id: string) => void, patience?: number }} options patience: how long to wait for the streets, in milliseconds
+ * @param {{ onTap: (id: string) => void, onMode?: (mode: 'live'|'drawn') => void, patience?: number }} options onMode: the streets came, or did not. patience: how long to wait for them, in milliseconds
  * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[], aim?: { lat, lon, zoom } }, fresh?: boolean): void, centre(): { lat, lon }|null, look(): void, destroy(): void }}
  */
-export function createMap({ onTap, patience = 8000 }) {
+export function createMap({ onTap, onMode, patience = 8000 }) {
   const note = h('p', { class: 'map-note', role: 'status', hidden: true }), live = h('div', { class: 'map-live' }), drawn = h('div', { class: 'map-drawn' });
   const empty = h('p', { class: 'map-empty', hidden: true }, 'Places you add appear here.');
   const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live, empty));
@@ -67,6 +67,7 @@ export function createMap({ onTap, patience = 8000 }) {
     note.textContent = why ? why + REST : '';
     note.hidden = !why;
     draw();
+    onMode?.('drawn');
   }
 
   // ---- Live ----
@@ -118,6 +119,7 @@ export function createMap({ onTap, patience = 8000 }) {
         note.hidden = true;
         drawn.replaceChildren();
         paint();
+        onMode?.('live');
       });
     } catch (e) { fail(e); }
   }

@@ -8,8 +8,11 @@ import { h, button } from './dom.js';
 import { icon } from './icons.js';
 import { money } from './forms.js';
 import { openNotes, openStart } from './menu.js';
+import { openPlace } from './place.js';
 import { backUp } from './share.js';
-import { count, localDate } from './words.js';
+import { openStayForm } from './stay.js';
+import { openTravel } from './travel.js';
+import { clashWords, count, localDate } from './words.js';
 
 export function render() {
   const v = app.view(), { trip, days, cities, totals: t } = v;
@@ -23,11 +26,22 @@ export function render() {
         h('div', {}, h('h2', {}, v.range ?? 'No first day yet'), h('small', {}, `${count(days.length, 'day')}, ${count(cities.length, 'city', 'cities')}`), h('small', {}, [v.status, v.countdown].filter(Boolean).join(' · '))),
         h('div', {}, h('h2', { class: 'sum' }, trip.costs.length ? 'about ' + money(t.about, trip.home) : 'No prices yet'), t.unpriced > 0 && h('small', {}, `${count(t.unpriced, 'item')} not priced`), t.paid > 0 && h('small', {}, money(t.paid, trip.home) + ' paid so far'))),
       !trip.start && button('Choose the first day', openStart, { kind: 'soft' }),
+      v.conflicts.length > 0 && clashes(trip, v.conflicts),
       h('div', { class: 'card list' }, days.map(dayRow)),
       costs(trip, t),
       notes
     ]
   };
+}
+
+/** Bookings whose dates are not the ones in the plan, also those that are on no day any more. */
+function clashes(trip, list) {
+  const open = {
+    stay: id => openStayForm(trip.stays.find(s => s.id === id).cityId), place: openPlace,
+    journey: id => { const { from, to } = trip.journeys.find(j => j.id === id); openTravel(from, to); }
+  };
+  return h('section', { class: 'card pad stack clashes', 'aria-label': 'Bookings that no longer fit' }, h('h3', {}, 'Bookings that no longer fit'),
+    h('div', {}, list.map(c => button(c.key, () => open[c.kind](c.id), { kind: 'line', 'aria-label': `${c.name}, ${clashWords(c)}` }, h('span', {}, h('b', {}, c.name), h('small', {}, clashWords(c))), icon('next', 18)))));
 }
 
 function backupLine(trip) {

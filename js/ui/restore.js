@@ -1,5 +1,5 @@
 // Bringing trips back: from a backup file, or from an earlier version on this device.
-import { app } from '../app.js';
+import { app, NOT_KEPT } from '../app.js';
 import { readBackup } from '../store/backup.js';
 import { addDays, range } from '../schedule/dates.js';
 import { h, button } from './dom.js';
@@ -16,7 +16,7 @@ export async function restoreFile(file) {
     return;
   }
   const back = [];
-  let same = 0;
+  let same = 0, refused = false;
   for (const trip of trips) {
     const mine = await app.store.trip(trip.id);
     if (mine?.changed === trip.changed) { same++; continue; }
@@ -26,11 +26,12 @@ export async function restoreFile(file) {
       choices: [['Replace', 'replace', null, 'The one on this device stays in Earlier versions'], ['Keep both', 'both', null, 'The one in the file becomes a second trip'], ['Skip', null]]
     }) : 'add';
     if (!how) continue;
-    await app.restore(trip, how === 'both');
+    try { await app.restore(trip, how === 'both'); } catch (e) { console.warn('Not restored', e); refused = true; break; }
     back.push(trip.name);
   }
+  if (refused) await choose({ title: 'Not restored', text: NOT_KEPT, choices: [['OK', true]] });
   if (back.length) toast(back.length === 1 ? `${back[0]} restored.` : `${back.length} trips restored.`);
-  else if (same === trips.length) toast('Everything in this file is already here.');
+  else if (!refused && same === trips.length) toast('Everything in this file is already here.');
 }
 
 const about = t => [t.start && range(t.start, addDays(t.start, Math.max(0, t.days.length - 1))), `${count(t.days.length, 'day')}, ${count(t.cities.length, 'city', 'cities')}`].filter(Boolean).join(' · ');

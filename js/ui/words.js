@@ -19,6 +19,9 @@ export function travelWords(t, row) {
   return t.label === 'You entered' ? `${name}, ${length(t.mins)}, you entered` : `${name}, about ${length(t.mins)}`;
 }
 
+/** "Booked for 2 – 5 Apr. Your plan says 2 – 6 Apr." */
+export const clashWords = (c, says = 'says') => [c.booked && `${c.kind === 'journey' ? 'The ticket is' : 'Booked'} for ${c.booked}.`, c.plan ? `Your plan ${says} ${c.plan}.` : 'It has no day in your plan.'].filter(Boolean).join(' ');
+
 const pad = n => String(n).padStart(2, '0');
 /** The date on this device at a moment. */
 export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'); };

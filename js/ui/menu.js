@@ -5,7 +5,9 @@ import { choose, openPanel } from './panel.js';
 import { run } from '../model/commands.js';
 import { conflicts } from '../schedule/summary.js';
 import { dateBox, dateOf, longText, textBox } from './forms.js';
+import { guarded } from './guard.js';
 import { backUp } from './share.js';
+import { clashWords } from './words.js';
 
 export function openMenu() {
   const { trip, status } = app.view(), soon = trip.start && !trip.early && ['Planning', 'Upcoming'].includes(status);
@@ -27,12 +29,12 @@ export function openMenu() {
 
 function rename() {
   const name = textBox('Trip name', app.trip.name);
-  openPanel({ title: 'Rename', body: name, form: { onSave: () => app.act('renameTrip', { name: name.input.value }) } });
+  openPanel({ title: 'Rename', body: name, form: { onSave: guarded(() => app.trip.name, () => app.act('renameTrip', { name: name.input.value })) } });
 }
 
 export function openNotes() {
   const notes = longText('Notes', app.trip.notes);
-  openPanel({ title: 'Notes', body: notes, form: { onSave: () => app.act('setNotes', { text: notes.input.value.trim() }) } });
+  openPanel({ title: 'Notes', body: notes, form: { onSave: guarded(() => app.trip.notes, () => app.act('setNotes', { text: notes.input.value.trim() })) } });
 }
 
 /** The one date you choose. All others follow from it. Bookings that would no longer fit are named before you save. */
@@ -41,10 +43,10 @@ export function openStart() {
   const look = () => {
     const to = dateOf(date.input), list = to === app.trip.start ? [] : conflicts(run(app.trip, 'setStart', { date: to }, app.trip.changed).trip);
     clashes.replaceChildren(...list.length ? [h('p', { class: 'warning' }, 'These bookings will no longer fit:'),
-      h('div', { class: 'card list' }, list.map(c => h('div', { class: 'line clash' }, h('span', {}, h('b', {}, c.name), h('small', {}, `Booked for ${c.booked}. ` + (c.plan ? `Your plan will say ${c.plan}.` : 'It has no day in your plan.'))))))] : []);
+      h('div', { class: 'card list' }, list.map(c => h('div', { class: 'line clash' }, h('span', {}, h('b', {}, c.name), h('small', {}, clashWords(c, 'will say'))))))] : []);
   };
   date.input.addEventListener('input', look);
-  openPanel({ title: 'First day', body: h('div', { class: 'stack' }, date, clashes), form: { onSave: () => app.act('setStart', { date: dateOf(date.input) }) } });
+  openPanel({ title: 'First day', body: h('div', { class: 'stack' }, date, clashes), form: { onSave: guarded(() => app.trip.start, () => app.act('setStart', { date: dateOf(date.input) })) } });
 }
 
 async function remove() {

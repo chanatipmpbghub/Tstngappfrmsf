@@ -23,13 +23,17 @@ export const newPlace = p => ({
 });
 
 export const newBooking = (more = {}) => ({ state: 'none', number: '', provider: '', link: '', ...more });
-export const newDay = cityId => ({ id: newId(), cityId, start: 540, notes: '', town: null });
+const DAY_START = 540;
+export const newDay = cityId => ({ id: newId(), cityId, start: DAY_START, notes: '', town: null });
 
 export const createTrip = ({ name, start = null, home, tz, device }, now) => ({
   format: FORMAT, id: newId(), name, start, early: null, home, budget: null, notes: '', tz,
   cities: [], days: [], items: [], stays: [], journeys: [], costs: [], routes: {},
   created: now, changed: now, device
 });
+
+/** Whether a day with something on it is gone after a change. */
+export const lostDay = (before, after) => before.days.some(d => !after.days.some(x => x.id === d.id) && (d.notes || d.town || d.start !== DAY_START || before.items.some(i => i.dayId === d.id)));
 
 /** How many days a city must have: one for each night, and the last city one more. */
 export const daysWanted = (trip, city) => city.nights + (city === trip.cities.at(-1) ? 1 : 0);

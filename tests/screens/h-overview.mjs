@@ -114,7 +114,7 @@ export default {
     await p.fill('First day', '2027-04-03');
     await p.see('These bookings will no longer fit:');
     const list = (await p.page.locator('dialog .clash').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
-    assert.deepEqual(list, ['Hotel in Asakusa Booked for 2 – 5 Apr. Your plan will say 3 – 6 Apr.', 'Guesthouse near Gion Booked for 6 – 8 Apr. Your plan will say 7 – 9 Apr.', 'Shibuya Sky Booked for Fri 2 Apr. Your plan will say Sat 3 Apr.', 'Hikari 641 Booked for Tue 6 Apr. Your plan will say Wed 7 Apr.']);
+    assert.deepEqual(list, ['Hotel in Asakusa Booked for 2 – 5 Apr. Your plan will say 3 – 6 Apr.', 'Guesthouse near Gion Booked for 6 – 8 Apr. Your plan will say 7 – 9 Apr.', 'Shibuya Sky Booked for Fri 2 Apr. Your plan will say Sat 3 Apr.', 'Hikari 641 The ticket is for Tue 6 Apr. Your plan will say Wed 7 Apr.']);
     await p.shot('first-day');
     assert.equal((await p.saved('trip')).start, '2027-04-02', 'nothing changed yet');
     await p.fill('First day', '2027-04-02');
