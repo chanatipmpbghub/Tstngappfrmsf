@@ -51,7 +51,7 @@ export default {
     await p.page.waitForTimeout(100);
     await p.shot('not-saved');
     const [file] = await Promise.all([p.page.waitForEvent('download'), p.tap('Back up now')]);
-    assert.match(file.suggestedFilename(), /^Friendly Planner.*\.json$/);
+    assert.match(file.suggestedFilename(), /^Not on disk 2026-12-26\.json$/);
     const text = await (await import('node:fs')).promises.readFile(await file.path(), 'utf8');
     assert.match(text, /Not on disk/, 'the backup holds what is on screen');
     await p.page.evaluate(() => window.mend());

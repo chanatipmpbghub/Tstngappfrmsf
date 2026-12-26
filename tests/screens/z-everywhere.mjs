@@ -9,7 +9,8 @@ export const SCREENS = {
 export const PANELS = { settings: ['#/', 'Settings'], 'new trip': ['#/', 'New trip'], menu: ['#/t/trip/overview', 'Trip menu'],
   place: ['#/t/trip/day/d1', /^Stop 1/], details: ['#/t/trip/day/d1', /^Stop 1/, 'Price, booking number, notes'], 'day form': ['#/t/trip/day/d1', 'Start time and notes'],
   travel: ['#/t/trip/day/d1', /^Train, about/], 'own time': ['#/t/trip/day/d1', /^Train, about/, 'Type my own minutes'], ticket: ['#/t/trip/day/d1', /^Train, about/, 'Ticket details'],
-  found: ['#/t/trip/explore', /^Hanayashiki/], own: ['#/t/trip/explore', 'Add it myself'], 'which day': ['#/t/trip/explore', /^For Day/]
+  found: ['#/t/trip/explore', /^Hanayashiki/], own: ['#/t/trip/explore', 'Add it myself'], 'which day': ['#/t/trip/explore', /^For Day/],
+  cost: ['#/t/trip/overview', 'Add cost'], budget: ['#/t/trip/overview', 'Set a budget'], 'first day': ['#/t/trip/overview', 'Trip menu', 'Change first day'], versions: ['#/', 'Settings', 'Earlier versions']
 };
 
 export default {

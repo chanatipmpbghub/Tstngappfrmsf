@@ -19,6 +19,8 @@ class App {
   route = { screen: 'trips' };
   settings = {};
   unsaved = false;
+  /** Words when the room on this device is nearly full, or null. */
+  roomWords = null;
   /** Set by the screens: say(text, { undo }) and sayUnsaved(). */
   say = () => {};
   sayUnsaved = () => {};
@@ -140,6 +142,7 @@ class App {
   #check(list) { return list.length ? ` Check your booking: ${list.map(c => c.name).join(', ')}.` : ''; }
 
   get canUndo() { return this.#history.canUndo; }
+  get lastStep() { return this.#history.last; }
   async undo() {
     const before = this.trip, old = before && this.#history.undo(before);
     if (!old) return;
@@ -163,6 +166,30 @@ class App {
     await this.#add(trip);
     await this.go(`#/t/${trip.id}/cities`);
     navigator.storage?.persist?.().catch(() => {}); // the browser may refuse; the backup reminder covers that
+  }
+
+  /** Keeps a trip from a backup file: as it is, or as a second trip with IDs of its own. */
+  async restore(trip, asCopy) {
+    const kept = asCopy ? duplicateTrip(trip, trip.name, this.now()) : trip;
+    await alone(async () => {
+      const mine = await this.store.trip(kept.id);
+      await this.store.save(kept, mine ? { trip: mine, why: 'Before restoring a backup', at: this.now() } : undefined);
+    });
+    await this.set('backups', { ...this.settings.backups, [kept.id]: kept.changed }); // it is in a file already
+    this.#tell();
+    await this.refresh();
+  }
+
+  /** Goes back to an earlier version. A trip that still exists changes as one step, so Undo works. */
+  async bringBack({ trip }) {
+    if (await this.store.trip(trip.id)) {
+      await this.go(`#/t/${trip.id}/overview`);
+      await this.replace(trip, 'Before going back to an earlier copy', `${trip.name} is back as it was.`);
+    } else {
+      await this.#add({ ...trip, changed: this.now(trip.changed) });
+      await this.go(`#/t/${trip.id}/overview`);
+      this.say(`${trip.name} is back.`);
+    }
   }
 
   async duplicate() {

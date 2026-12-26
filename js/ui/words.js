@@ -19,5 +19,14 @@ export function travelWords(t, row) {
   return t.label === 'You entered' ? `${name}, ${length(t.mins)}, you entered` : `${name}, about ${length(t.mins)}`;
 }
 
+const pad = n => String(n).padStart(2, '0');
+/** The date on this device at a moment. */
+export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'); };
+/** "Sun 20 Dec, 15:00", with the year when it is another one. */
+export function momentWords(iso) {
+  const d = new Date(iso), date = localDate(iso);
+  return dayName(date) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()) + `, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** "Day 3, Sun 4 Apr" or "Day 3". */
 export const dayWords = d => `Day ${d.number}` + (d.date ? ', ' + dayName(d.date) : '');

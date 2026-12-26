@@ -54,7 +54,8 @@ export function totals(trip) {
   const unpriced = trip.cities.filter(c => !priced.has(trip.stays.find(s => s.cityId === c.id)?.id)).length
     + trip.items.filter(i => i.dayId !== null && needsPrice(i.booking) && !priced.has(i.id)).length
     + trip.journeys.filter(j => needsPrice(j.ticket?.booking) && !priced.has(j.id)).length;
-  return { about, paid: sum(c => c.paid), left: trip.budget === null ? null : Math.round(trip.budget - about), unpriced };
+  const byType = [...new Set(costs.map(c => c.type))].map(type => ({ type, about: sum(c => c.type === type ? c.paid ?? c.est : 0) })).filter(x => x.about > 0).sort((a, b) => b.about - a.about);
+  return { about, paid: sum(c => c.paid), byType, left: trip.budget === null ? null : Math.round(trip.budget - about), unpriced };
 }
 
 const endOf = trip => trip.start && addDays(trip.start, Math.max(0, trip.days.length - 1));

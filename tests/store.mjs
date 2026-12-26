@@ -55,6 +55,8 @@ const failed = await page.evaluate(async () => {
 
   const again = await openStore('friendly-planner-test-0');
   ok('everything is there after opening again', (await again.trip('trip')).name === 'n21');
+  const z = await s.sizes();
+  ok('the size of what is kept', z.trips > 1000 && z.versions > z.trips && z.answers < 100, z);
   const u = await s.usage();
   ok('usage is known or null', u === null || u.quota > 0);
   return bad;

@@ -9,6 +9,7 @@ import { createMap } from './ui/map.js';
 import { drag } from './ui/drag.js';
 import { findZones } from './zones.js';
 import { openMenu } from './ui/menu.js';
+import { roomWords } from './ui/room.js';
 import { backUp } from './ui/share.js';
 import * as trips from './ui/trips.js';
 import * as overview from './ui/overview.js';
@@ -102,6 +103,8 @@ wide.addEventListener('change', draw);
 
 try {
   await app.start(await openStore());
+  app.roomWords = await roomWords();
+  if (app.roomWords) app.emit();
   document.body.dataset.ready = '';
 } catch (e) {
   console.warn(e);

@@ -91,6 +91,12 @@ export async function openStore(name = 'friendly-planner') {
       keys.forEach((k, i) => { if (values[i].at < before) c.delete(k); });
     }),
 
+    /** About how many characters each kind of thing takes. */
+    sizes: () => use(['trips', 'versions', 'cache'], 'readonly', async (...tables) => {
+      const [trips, versions, answers] = (await Promise.all(tables.map(t => done(t.getAll())))).map(x => JSON.stringify(x).length);
+      return { trips, versions, answers };
+    }),
+
     /** Room used on this device: { used, quota }, or null when the browser does not say. */
     async usage() {
       try { const { usage, quota } = await navigator.storage.estimate(); return quota ? { used: usage, quota } : null; } catch { return null; }

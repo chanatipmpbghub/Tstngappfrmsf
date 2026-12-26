@@ -35,6 +35,7 @@ export function render() {
       h('header', { class: 'page-head' }, h('h1', {}, 'Trips'), h('span', {},
         button('Settings', openSettings, { kind: 'plain square', 'aria-label': 'Settings' }, icon('settings', 22)),
         trips.length > 0 && button('+', openNewTrip, { kind: 'plain square', 'aria-label': 'Add a trip' }, icon('plus', 24)))),
+      app.roomWords && h('p', { class: 'warning' }, app.roomWords),
       trips.length ? h('div', { class: 'stack trips' }, trips.map((t, i) => card(t, i === 0)))
         : h('div', { class: 'card empty' }, scenery(), h('h2', {}, 'Plan your first trip'), h('p', {}, 'Give it a name. You can add the first day, cities and places whenever you like.')),
       button('New trip', openNewTrip, { kind: 'main wide' }, icon('plus'), 'New trip')

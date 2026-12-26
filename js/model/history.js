@@ -10,6 +10,8 @@ export class History {
   }
 
   get canUndo() { return this.#steps.length > 0; }
+  /** What the last step said, such as "Tokyo removed." */
+  get last() { return this.#steps.at(-1)?.note ?? null; }
 
   /** The trip as it was before the last step, with any route times learned since. */
   undo(current) {

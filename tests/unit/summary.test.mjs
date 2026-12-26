@@ -40,7 +40,8 @@ test('a trip without dates has no conflicts', () => assert.deepEqual(conflicts(g
 
 test('the total uses what was paid, otherwise the estimate, in the home currency', () => {
   // ¥10,000 at 0.21 = 2,100; ticket 500 paid (900 estimated); train ¥12,000 = 2,520; insurance 2,000
-  assert.deepEqual(totals(booked()), { about: 7120, paid: 500, left: null, unpriced: 2 });
+  const { byType, ...sums } = totals(booked());
+  assert.deepEqual(sums, { about: 7120, paid: 500, left: null, unpriced: 2 });
   assert.equal(totals(with_(booked, t => { t.budget = 7000; })).left, -120);
 });
 
@@ -116,4 +117,9 @@ test('a new hotel much further from the first place of the next morning is named
   assert.deepEqual(furtherFromNextStop(t, far, 'kyoto'), { km: 10, name: 'Kinkaku-ji' }); // d5 is the day of arrival, so the first morning is d6
   assert.equal(furtherFromNextStop(t, near, 'kyoto'), null);
   assert.equal(furtherFromNextStop(t, far, 'hakone'), null);
+});
+
+test('the total by type, the largest first, without places in Ideas', () => {
+  assert.deepEqual(totals(booked()).byType, [{ type: 'travel', about: 2520 }, { type: 'stay', about: 2100 }, { type: 'other', about: 2000 }, { type: 'ticket', about: 500 }]);
+  assert.deepEqual(totals(japan()).byType, []);
 });
