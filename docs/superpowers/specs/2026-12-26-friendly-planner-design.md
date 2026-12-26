@@ -1,7 +1,7 @@
 # Friendly Planner: full design
 
 **Date:** 26 December 2026
-**Status:** waiting for approval. No app code has been written.
+**Status:** approved by the owner on 26 December 2026.
 **Screens you can tap:** https://claude.ai/artifact/HV6mH2Q29SDEoGg9G2jE8B (private to the owner)
 
 Parts 1 to 6 are for everyone. Parts 7 to 14 are for whoever builds it. "My call" marks a choice the owner has not made themselves, so it can be changed while reading.
@@ -485,7 +485,7 @@ Each was called once or more on 26 December 2026, with places in Tokyo and Chian
 
 | Need | First choice | Test | If it fails |
 |---|---|---|---|
-| Map background | OpenFreeMap (no key) | Style files work. Map pictures not drawn yet | the offline map |
+| Map background | OpenFreeMap (no key) | Works. A map of Tokyo was drawn in a test page | the offline map |
 | Search by name | Photon (free, fair use, about one request a second) | **Not confirmed.** The connection dropped | Add it myself |
 | Attractions near a city | Wikipedia and OpenStreetMap (Overpass) | Wikipedia works. **Overpass not confirmed:** the connection dropped | search only |
 | Walk, bike, car routes | Valhalla run by FOSSGIS (fair use) | Works. In Tokyo the motorbike time was the same as the car time | distance × 1.3 at a usual speed, still "Estimate" |
