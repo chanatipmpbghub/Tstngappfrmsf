@@ -11,6 +11,7 @@ const WAIT = 400; // after the last letter
 
 /**
  * Asks while the person types, and only ever tells about the newest question.
+ * `near` may be a function, when the city can change.
  * @param {(state: { kind: 'idle'|'loading'|'found'|'failed', q: string, places?: object[], why?: string }) => void} tell
  */
 export function createSearch({ near, towns = false }, tell) {
@@ -18,7 +19,7 @@ export function createSearch({ near, towns = false }, tell) {
   async function ask() {
     const words = q, mine = stop = new AbortController();
     try {
-      const { places } = await search(words, near, { ...asking(mine.signal), towns });
+      const { places } = await search(words, typeof near === 'function' ? near() : near, { ...asking(mine.signal), towns });
       if (mine === stop) tell({ kind: 'found', q: words, places });
     } catch (e) {
       if (mine === stop) tell({ kind: 'failed', q: words, why: e.kind ?? 'bad' });

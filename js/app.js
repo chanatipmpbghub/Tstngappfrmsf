@@ -114,6 +114,7 @@ class App {
     if (seen) return seen;
     return (status(this.trip ?? {}, this.today) === 'Travelling' && days.find(d => this.view().days.find(v => v.dayId === d.id)?.date === this.today)) || days[0] || null;
   }
+  setOpenDay(dayId) { this.#rememberDay(dayId); this.emit(); }
   #rememberDay(dayId) {
     if (this.#openDays.get(this.trip.id) === dayId) return;
     this.#openDays.set(this.trip.id, dayId);

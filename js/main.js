@@ -68,11 +68,11 @@ function draw() {
 
   part = SCREENS[screen].render();
   if (!same) frame = build(kind, screen);
-  frame.body.replaceChildren(...list(part.body));
+  put(frame.body, part.body);
   if (frame.top) {
     frame.title.textContent = app.trip.name;
-    frame.top.replaceChildren(...list([['cities', 'day', 'ideas'].includes(screen) && planParts(screen), part.top]));
-    frame.foot.replaceChildren(...list(kind === 'wide' ? part.foot : null));
+    put(frame.top, [['cities', 'day', 'ideas'].includes(screen) && planParts(screen), part.top]);
+    put(frame.foot, kind === 'wide' ? part.foot : null);
     if (part.map && (kind === 'wide' || !part.wideMap)) {
       if (map.el.parentElement !== frame.map) frame.map.replaceChildren(map.el);
       map.look();
@@ -87,7 +87,11 @@ function draw() {
   shown = address;
   redrawPanels();
 }
-const list = x => [x].flat(Infinity).filter(Boolean);
+/** Shows these parts, unless exactly they are there already: taking a search box out would close the keyboard. */
+function put(where, parts) {
+  const next = [parts].flat(Infinity).filter(Boolean);
+  if (next.length !== where.childNodes.length || next.some((n, i) => n !== where.childNodes[i])) where.replaceChildren(...next);
+}
 
 app.say = (text, { undo } = {}) => toast(text, undo && app.canUndo ? [['Undo', () => app.undo()]] : []);
 app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()], ['Back up now', () => backUp([app.trip])]]);

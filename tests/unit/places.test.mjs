@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass, search } from '../../js/services/places.js';
+import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass, search, nearby, samePlace } from '../../js/services/places.js';
 
 const file = n => fs.readFileSync(new URL('../fixtures/' + n, import.meta.url), 'utf8');
 /** Answers every request with one recorded file and remembers the addresses asked. */
@@ -106,4 +106,33 @@ test('a search for a city asks only for towns and islands', async () => {
   const o = services({ photon: 'photon-ueno.json' });
   await search('Kyoto', null, { ...o, towns: true });
   assert.match(o.asked[0], /osm_tag=place:city&osm_tag=place:town&osm_tag=place:village&osm_tag=place:island/);
+});
+
+// ---- Nearby, from two sources ----
+
+const p = (name, lat, lon, more) => ({ name, local: null, lat, lon, category: 'Other', address: null, ...more });
+
+test('the same place is recognised by its name, or by being next to it with a longer name', () => {
+  assert.ok(samePlace(p('Sensō-ji', 35.7147, 139.7966), p('Senso-ji', 35.7151, 139.797)));
+  assert.ok(samePlace(p('Wat Phra Singh', 18.7885, 98.9817), p('Wat Phra Singh Woramahaviharn', 18.7887, 98.9815)));
+  assert.ok(!samePlace(p('Ueno Park', 35.7156, 139.773), p('Ueno Zoo', 35.7157, 139.7731)));
+  assert.ok(!samePlace(p('Park', 35.7156, 139.773), p('Ueno Park', 35.73, 139.773)), 'a name inside another counts only next door');
+  assert.ok(samePlace(p('x', 1, 1, { local: '浅草寺' }), p('Senso-ji', 1, 1, { local: '浅草寺' })));
+});
+
+test('nearby joins one place from two sources into one, with both names', async () => {
+  const wiki = { batchcomplete: true, query: { pages: [{ pageid: 1, title: 'Wat Phra Singh', length: 900, description: 'Buddhist temple in Chiang Mai, Thailand', coordinates: [{ lat: 18.78861, lon: 98.98194 }] }, { pageid: 2, title: 'Chiang Mai Zoo', length: 5000, description: 'Zoo in Chiang Mai, Thailand', coordinates: [{ lat: 18.81, lon: 98.95 }] }] } };
+  const o = services({ overpass: 'overpass-chiangmai.json' }), real = o.fetchFn, parts = [];
+  o.fetchFn = async u => u.includes('wikipedia') ? new Response(JSON.stringify(wiki)) : real(u);
+  const r = await nearby({ lat: 18.788, lon: 98.985 }, { ...o, onPart: x => parts.push(x.length) });
+  assert.equal(r.partial, false);
+  assert.deepEqual(r.places.map(x => [x.name, x.local]), [['Chiang Mai Zoo', null], ['Wat Phra Singh', 'วัดพระสิงห์'], ['Chiang Mai City Arts & Cultural Centre', null], ['Warorot Market', 'กาดหลวง']]);
+  assert.equal(r.places[1].address, 'Buddhist temple in Chiang Mai, Thailand');
+  assert.equal(parts.length, 1, 'the first answer is shown before the second arrives');
+});
+
+test('nearby with one source down gives the other and says so; with both down it fails', async () => {
+  const one = await nearby(asakusa, services({ overpass: null, wikipedia: 'wiki-asakusa.json' }));
+  assert.deepEqual([one.partial, one.places[0].name], [true, 'Sensō-ji']);
+  await assert.rejects(nearby(asakusa, services({ overpass: null, wikipedia: null })), { name: 'ServiceError' });
 });

@@ -1,6 +1,7 @@
 // Finding places: by name (Photon, Wikipedia) and near a point (Wikipedia, OpenStreetMap through Overpass).
 import { ask, ServiceError } from './net.js';
 import { newPlace } from '../model/record.js';
+import { km } from '../schedule/travel.js';
 
 const today = o => o.today ?? new Date().toISOString().slice(0, 10);
 const link = (base, params) => base + '?' + new URLSearchParams(params);
@@ -104,4 +105,47 @@ export async function nearbyOverpass(at, opts = {}) {
     source: 'osm',
     checked: today(opts)
   }));
+}
+
+// ---- The two nearby sources together ----
+
+const plain = name => (name ?? '').normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+
+/** The same place in two sources: the same name close by, or next to each other with one name inside the other. */
+export function samePlace(a, b) {
+  const far = km(a, b);
+  if (far === null) return plain(a.name) === plain(b.name);
+  const [x, y] = [[a.name, a.local], [b.name, b.local]].map(l => l.map(plain).filter(Boolean));
+  if (far < 1 && x.some(n => y.includes(n))) return true;
+  return far < 0.08 && x.some(n => y.some(m => Math.min(n.length, m.length) > 3 && (n.includes(m) || m.includes(n))));
+}
+
+/** Adds places from a second list. One that is already there only fills in what is missing. */
+function join(first, second) {
+  const all = first.map(p => ({ ...p }));
+  for (const p of second) {
+    const same = all.find(q => samePlace(p, q));
+    if (!same) { all.push({ ...p }); continue; }
+    if (!same.local && p.local && p.local !== same.name) same.local = p.local;
+    if (same.category === 'Other') same.category = p.category;
+    same.address ??= p.address;
+  }
+  return all;
+}
+
+/**
+ * Places to visit around a point, the best known first.
+ * @param {object} [opts] As for ask(), and onPart(places): called with the first answer while the other is still on its way.
+ * @returns {Promise<{places: object[], partial: boolean}>} partial: one source did not answer
+ */
+export async function nearby(at, { onPart, ...opts } = {}) {
+  const answers = [null, null];
+  let left = 2, failure = null;
+  await Promise.all([nearbyWikipedia, nearbyOverpass].map(async (from, i) => {
+    try { answers[i] = await from(at, opts); } catch (e) { failure ??= e; }
+    if (--left && answers[i]?.length) onPart?.(answers[i]);
+  }));
+  opts.signal?.throwIfAborted();
+  if (!answers[0] && !answers[1]) throw failure;
+  return { places: join(answers[0] ?? [], answers[1] ?? []), partial: !answers[0] || !answers[1] };
 }

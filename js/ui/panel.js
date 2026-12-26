@@ -56,7 +56,7 @@ export function openPanel({ title, body, form, onClose }) {
 
   dialog.append(h('header', { class: 'panel-head' }, heading, h('button', { type: 'button', class: 'plain square', 'aria-label': 'Close', onClick: tryClose }, icon('close', 22))));
   if (form) {
-    const box = h('form', { novalidate: true, onSubmit: e => { e.preventDefault(); save(); }, onInput: () => { typed = true; } }, content, error,
+    const box = h('form', { novalidate: true, onSubmit: e => { e.preventDefault(); save(); }, onInput: () => { typed = true; error.hidden = true; } }, content, error,
       h('div', { class: 'row' }, button('Cancel', close, { kind: 'soft grow' }), h('button', { type: 'submit', class: 'main grow' }, form.save ?? 'Save')));
     content.append(body);
     dialog.append(box);
