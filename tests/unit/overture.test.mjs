@@ -68,6 +68,17 @@ test('in a big city it reads the squares in the middle first and stops at the li
   assert.equal(w.ranges.length, before, 'another look at the same place does not download more');
 });
 
+test('many squares are read and saved together, not one by one', async () => {
+  const w = web(archive([cafe('One', 14.543, 101.386)])), calls = { all: 0, setAll: 0, get: 0, set: 0 };
+  const cache = {
+    get: async k => { calls.get++; return w.saved.get(k); }, set: async (k, v) => { calls.set++; w.saved.set(k, v); },
+    all: async l => { calls.all++; return l.map(k => w.saved.get(k)); }, setAll: async l => { calls.setAll++; l.forEach(([k, v]) => w.saved.set(k, v)); }
+  };
+  await overture(boxAround(MUSI, 20), { ...w.opts, cache });
+  assert.ok(w.saved.size > 200, w.saved.size + ' squares');
+  assert.ok(calls.all + calls.setAll + calls.get + calls.set < 10, JSON.stringify(calls));
+});
+
 test('without internet, the squares that are saved are used, empty ones too', async () => {
   const w = web(archive([cafe('Saved', 14.543, 101.386)]));
   await overture(boxAround(MUSI, 4), w.opts);

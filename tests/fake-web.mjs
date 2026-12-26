@@ -15,7 +15,7 @@ const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l
 export const usual = [
   [/openfreemap\.org\/styles\/positron/, STYLE('light', '#EDEBE4')],
   [/openfreemap\.org\/styles\/dark/, STYLE('dark', '#222625')],
-  [/sprites\/.*json/, '{"cafe":{"x":0,"y":0,"width":1,"height":1,"pixelRatio":1}}'],
+  [/sprites\/.*json/, JSON.stringify(Object.fromEntries(['cafe', 'place_of_worship'].map(k => [k, { x: 0, y: 0, width: 1, height: 1, pixelRatio: 1 }])))],
   [/sprites\/.*png/, PICTURE],
   [/fonts\//, Buffer.alloc(0)],
   places([{ name: 'Elsewhere', lat: 1, lon: 1 }]),

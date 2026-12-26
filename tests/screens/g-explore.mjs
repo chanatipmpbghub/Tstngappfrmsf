@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createTrip } from '../../js/model/record.js';
 import { japan } from '../fixtures/japan.mjs';
 import { places } from '../fake-web.mjs';
+import { layer } from '../fixtures/overture.mjs';
 import { offline } from './d-cities.mjs';
 
 const open = async (w, trip = japan(), route = 'explore') => { const p = await w.newPage(); await p.seed([trip]); await p.open(`#/t/${trip.id}/${route}`); return p; };
@@ -120,6 +121,20 @@ export default {
     assert.equal((await found(p)).length, 40);
     await p.tap('Show 10 more');
     assert.deepEqual([(await found(p)).length, await p.has('Show 10 more')], [50, false]);
+  },
+
+  async 'a place on the map of a day can be tapped and added'(w) {
+    const style = JSON.stringify({ version: 8, name: 'x', glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sprite: 'https://tiles.openfreemap.org/sprites/ofm', sources: { openmaptiles: { type: 'vector', tiles: ['https://tiles.openfreemap.org/planet/x/{z}/{x}/{y}.pbf'], maxzoom: 14 } }, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#EDEBE4' } }] });
+    const grid = Array.from({ length: 144 }, (_, i) => [{ name: 'Tiny Temple', class: 'place_of_worship', subclass: 'buddhist', rank: 1 }, { px: (i % 12 + 0.5) / 12, py: (Math.floor(i / 12) + 0.5) / 12 }]);
+    w.net.answers.push([/styles\/positron/, style], [/planet\/x\//, layer('poi', grid)]);
+    const p = await open(w, { ...japan(), items: japan().items.filter(i => i.id === 'senso') }, 'day/d1');
+    await p.until(() => p.page.evaluate(() => document.querySelector('.map').dataset.mode === 'live'), 'the live map');
+    const box = await p.page.locator('.map-live').first().boundingBox();
+    await p.until(async () => { await p.page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.4); return p.has('Buddhist temple', { exact: false }); }, 'a panel about the temple');
+    await p.shot('map-place');
+    await p.tap('Add to Day 1');
+    await p.see('Tiny Temple added to Day 1.');
+    assert.equal((await p.saved('trip')).items.at(-1).place.source, 'osm');
   },
 
   async 'the open file is down: the other sources still answer'(w) {

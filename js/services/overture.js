@@ -61,23 +61,30 @@ const open = ([name, local, lat, lon, path, sure, address]) => ({ name, local, l
 export async function overture(box, { onPart, most = MOST_BYTES, ...opts } = {}) {
   const { tiles, all } = tilesOf(box, MOST_SQUARES), have = new Map(), sizes = new Map(), now = (opts.now ?? Date.now)(), nameOf = t => `overture:${ZOOM}/${t.x}/${t.y}`;
   const result = done => ({ places: tiles.flatMap(t => have.get(t) ?? []).map(open), all: done });
-  await Promise.all(tiles.map(async t => { const s = await Promise.resolve(opts.cache?.get(nameOf(t))).catch(() => null); if (s && now - s.at < 30 * 864e5) { have.set(t, s.data); sizes.set(t, s.size); } }));
+  const saved = await (async c => c?.all ? c.all(tiles.map(nameOf)) : Promise.all(tiles.map(t => c?.get(nameOf(t)))))(opts.cache).catch(() => []);
+  tiles.forEach((t, i) => { const s = saved[i]; if (s && now - s.at < 30 * 864e5) { have.set(t, s.data); sizes.set(t, s.size); } });
   const missing = tiles.filter(t => !have.has(t));
   if (!missing.length) return result(all);
   if (have.size) onPart?.(result(false).places);
 
-  const keep = (t, data, size) => { have.set(t, data); return Promise.resolve(opts.cache?.set(nameOf(t), { at: now, data, size })).catch(() => {}); };
+  /** @param {[tile, data, size][]} list */
+  const keep = async list => {
+    list.forEach(([t, data]) => have.set(t, data));
+    const c = opts.cache, all = list.map(([t, data, size]) => [nameOf(t), { at: now, data, size }]);
+    try { await (c?.setAll ? c.setAll(all) : Promise.all(all.map(([k, v]) => c?.set(k, v)))); } catch { /* read again next time */ }
+  };
   const read = async again => {
     const url = HOME + (await newest(opts, again) ?? '') + 'places.pmtiles', memory = (opts.lane ?? '') + url;
     if (url === HOME + 'places.pmtiles') throw new ServiceError('bad', 'no file');
     const head = await remembered(memory, async () => readHead(await piece(url, 0, 16384, { ...opts, signal: undefined })).catch(bad));
-    const found = [];
+    const found = [], empty = [];
     await Promise.all(missing.map(async t => {
       const id = tileId(ZOOM, t.x, t.y);
       let e = findIn(head.list, id);
       if (e?.run === 0) { const { offset, length } = e; e = findIn(await remembered(memory + offset, async () => readList(await piece(url, head.leaves + offset, length, { ...opts, signal: undefined })).catch(bad)), id); }
-      if (e) found.push({ t, from: head.data + e.offset, length: e.length }); else await keep(t, [], 0);
+      if (e) found.push({ t, from: head.data + e.offset, length: e.length }); else empty.push([t, [], 0]);
     }));
+    if (empty.length) await keep(empty);
     // the middle first, until there is enough; squares that are saved count too
     let sum = 0, enough = false;
     const load = new Map(found.map(f => [f.t, f])), take = [];
@@ -96,10 +103,9 @@ export async function overture(box, { onPart, most = MOST_BYTES, ...opts } = {})
     await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       for (let r; (r = runs.shift());) {
         const bytes = await piece(url, r.from, r.to - r.from, opts);
-        for (const { t, from, length } of r.parts) {
-          const data = compact(pointsIn(await unzip(bytes.subarray(from - r.from, from - r.from + length)), 'place', t, WANTED));
-          await keep(t, data, length);
-        }
+        const squares = [];
+        for (const { t, from, length } of r.parts) squares.push([t, compact(pointsIn(await unzip(bytes.subarray(from - r.from, from - r.from + length)), 'place', t, WANTED)), length]);
+        await keep(squares);
         if (runs.length) onPart?.(result(false).places);
       }
     }));

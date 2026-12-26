@@ -144,7 +144,7 @@ export async function overpassIn(box, kind, opts = {}) {
 /** A place of the street map, from what its picture knows. */
 export const fromMap = (t, [lon, lat]) => place({
   name: t['name:en'] ?? t.name_en ?? t.name, local: t.name, lat, lon, category: categoryOf({ amenity: t.class, tourism: t.subclass }, ''), source: 'osm'
-}, {}, { what: kindWords(t.subclass === t.class || !t.subclass ? t.class : t.subclass), words: [t.subclass, t.class].join(' ').replaceAll('_', ' ') });
+}, {}, { what: t.class === 'place_of_worship' ? kindWords(t.class, t.subclass) : kindWords(t.subclass || t.class), words: [t.subclass, t.class].join(' ').replaceAll('_', ' ') });
 
 const fromOverture = opts => p => {
   const path = p.path.split('>'), words = path.slice(-2).join(' ').replaceAll('_', ' ');
