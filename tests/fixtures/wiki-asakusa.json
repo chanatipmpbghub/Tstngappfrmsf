@@ -1,0 +1,283 @@
+{
+ "_note": "Recorded 26 December 2026. Article lengths were written by hand.",
+ "batchcomplete": true,
+ "query": {
+  "pages": [
+   {
+    "pageid": 240909,
+    "ns": 0,
+    "title": "Yoshiwara",
+    "length": 3000,
+    "coordinates": [
+     {
+      "lat": 35.72361111,
+      "lon": 139.795,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Red-light district of Edo-period Japan"
+   },
+   {
+    "pageid": 242250,
+    "ns": 0,
+    "title": "Asakusa",
+    "length": 14000,
+    "coordinates": [
+     {
+      "lat": 35.71444444,
+      "lon": 139.79666667,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "District of Tokyo, Japan"
+   },
+   {
+    "pageid": 871044,
+    "ns": 0,
+    "title": "Sensō-ji",
+    "length": 24000,
+    "coordinates": [
+     {
+      "lat": 35.71472222,
+      "lon": 139.79675,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Buddhist temple in Tokyo, Japan"
+   },
+   {
+    "pageid": 995129,
+    "ns": 0,
+    "title": "Asakusa Shrine",
+    "length": 5200,
+    "coordinates": [
+     {
+      "lat": 35.71513889,
+      "lon": 139.79743611,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Shinto shrine in Asakusa district, Tokyo, Japan"
+   },
+   {
+    "pageid": 2251512,
+    "ns": 0,
+    "title": "Kappabashi-dori",
+    "length": 2600,
+    "coordinates": [
+     {
+      "lat": 35.71444444,
+      "lon": 139.78888889,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Tokyo market street"
+   },
+   {
+    "pageid": 3643498,
+    "ns": 0,
+    "title": "Ryōunkaku",
+    "length": 3000,
+    "coordinates": [
+     {
+      "lat": 35.715571,
+      "lon": 139.793375,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "1890–1923 Japan's first skyscraper"
+   },
+   {
+    "pageid": 5508618,
+    "ns": 0,
+    "title": "Asakusa Station",
+    "length": 21000,
+    "coordinates": [
+     {
+      "lat": 35.71208333,
+      "lon": 139.79841667,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Railway and metro station in Tokyo, Japan"
+   },
+   {
+    "pageid": 5537637,
+    "ns": 0,
+    "title": "Asakusa Station (Tsukuba Express)",
+    "length": 3000,
+    "coordinates": [
+     {
+      "lat": 35.7132509,
+      "lon": 139.7923082,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Railway station in Tokyo, Japan"
+   },
+   {
+    "pageid": 8416048,
+    "ns": 0,
+    "title": "Hanayashiki",
+    "length": 6500,
+    "coordinates": [
+     {
+      "lat": 35.71546111,
+      "lon": 139.79467778,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Amusement park in Tokyo, Japan"
+   },
+   {
+    "pageid": 12000801,
+    "ns": 0,
+    "title": "Tawaramachi Station (Tokyo)",
+    "length": 3000,
+    "coordinates": [
+     {
+      "lat": 35.70988,
+      "lon": 139.79079,
+      "primary": "",
+      "globe": "earth"
+     }
+    ],
+    "description": "Metro station in Tokyo, Japan"
+   },
+   {
+    "pageid": 13121784,
+    "ns": 0,
+    "title": "Kume no Heinai-dō",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Shinto shrine in Tokyo, Japan"
+   },
+   {
+    "pageid": 14002272,
+    "ns": 0,
+    "title": "Asahi Beer Hall",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Building in Sumida-ku, Tokyo, Japan"
+   },
+   {
+    "pageid": 16184198,
+    "ns": 0,
+    "title": "Kaminarimon",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Gate entrance in Asakusa, Japan"
+   },
+   {
+    "pageid": 16190759,
+    "ns": 0,
+    "title": "Hōzōmon",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Main gate of Senso-ji, Tokyo"
+   },
+   {
+    "pageid": 26822195,
+    "ns": 0,
+    "title": "Denkikan",
+    "length": 3000,
+    "coordinates": null,
+    "description": "First dedicated movie theater in Japan"
+   },
+   {
+    "pageid": 38965769,
+    "ns": 0,
+    "title": "Asakusa International Theater",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Building in Tokyo, Japan"
+   },
+   {
+    "pageid": 40946399,
+    "ns": 0,
+    "title": "Asakusa Mosque",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Mosque in Tokyo, Japan"
+   },
+   {
+    "pageid": 52460984,
+    "ns": 0,
+    "title": "Sumida Park",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Public park in Tokyo, Japan"
+   },
+   {
+    "pageid": 55813298,
+    "ns": 0,
+    "title": "Kappa-dera",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Buddhist temple in Tokyo, Japan"
+   },
+   {
+    "pageid": 75647280,
+    "ns": 0,
+    "title": "Asakusa Culture Tourist Information Center",
+    "length": 3000,
+    "coordinates": null,
+    "description": "Tourist information center in Tokyo, Japan"
+   },
+   {
+    "pageid": 900,
+    "ns": 0,
+    "title": "Bombing of Tokyo (10 March 1945)",
+    "length": 90000,
+    "description": "Firebombing raid on Tokyo in the Pacific War",
+    "coordinates": [
+     {
+      "lat": 35.7,
+      "lon": 139.79,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 901,
+    "ns": 0,
+    "title": "1894 Tokyo earthquake",
+    "length": 7000,
+    "description": "Earthquake in Japan",
+    "coordinates": [
+     {
+      "lat": 35.71,
+      "lon": 139.8,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   },
+   {
+    "pageid": 902,
+    "ns": 0,
+    "title": "Azumazeki stable",
+    "length": 8000,
+    "description": "Defunct sumo stable",
+    "coordinates": [
+     {
+      "lat": 35.71,
+      "lon": 139.8,
+      "primary": true,
+      "globe": "earth"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "_note": "Written by hand from the published format. Overpass cannot be reached from the building environment.",
+ "version": 0.6,
+ "elements": [
+  {
+   "type": "way",
+   "id": 11,
+   "center": {
+    "lat": 18.7885,
+    "lon": 98.9817
+   },
+   "tags": {
+    "name": "วัดพระสิงห์",
+    "name:en": "Wat Phra Singh",
+    "tourism": "attraction",
+    "amenity": "place_of_worship",
+    "wikidata": "Q1",
+    "opening_hours": "06:00-17:00"
+   }
+  },
+  {
+   "type": "node",
+   "id": 12,
+   "lat": 18.7902,
+   "lon": 98.9876,
+   "tags": {
+    "name": "Chiang Mai City Arts & Cultural Centre",
+    "tourism": "museum"
+   }
+  },
+  {
+   "type": "node",
+   "id": 13,
+   "lat": 18.7898,
+   "lon": 98.9998,
+   "tags": {
+    "name": "กาดหลวง",
+    "name:en": "Warorot Market",
+    "amenity": "marketplace"
+   }
+  },
+  {
+   "type": "node",
+   "id": 14,
+   "lat": 18.81,
+   "lon": 98.95,
+   "tags": {
+    "tourism": "viewpoint"
+   }
+  }
+ ]
+}
