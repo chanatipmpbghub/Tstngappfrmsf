@@ -35,11 +35,15 @@ export function archive(places) {
 }
 
 function square(list) {
+  return layer('place', list.map(([p, t]) => [{ '@name': p.name, names: JSON.stringify({ primary: p.name, ...(p.en ? { common: { en: p.en } } : {}) }), confidence: p.sure ?? 0.95, addresses: JSON.stringify([{ freeform: p.address, country: 'TH' }]), ...(p.path ? { taxonomy: JSON.stringify({ primary: p.path.split('>').at(-1), hierarchy: p.path.split('>') }) } : {}) }, t]));
+}
+
+/** One layer of a square, from [properties, { px, py }]. px and py are positions in the square, from 0 to 1. */
+export function layer(name, list) {
   const keys = [], values = [], at = (l, v) => { if (!l.includes(v)) l.push(v); return l.indexOf(v); };
-  const features = list.map(([p, t]) => {
-    const props = { '@name': p.name, names: JSON.stringify({ primary: p.name, ...(p.en ? { common: { en: p.en } } : {}) }), confidence: p.sure ?? 0.95, addresses: JSON.stringify([{ freeform: p.address, country: 'TH' }]), ...(p.path ? { taxonomy: JSON.stringify({ primary: p.path.split('>').at(-1), hierarchy: p.path.split('>') }) } : {}) };
+  const features = list.map(([props, t]) => {
     const tags = Buffer.concat(Object.entries(props).flatMap(([k, v]) => [varint(at(keys, k)), varint(at(values, v))]));
     return field(2, Buffer.concat([field(2, tags), varint(3 * 8), varint(1), field(4, Buffer.concat([varint(9), varint(zigzag(Math.round(t.px * 4096))), varint(zigzag(Math.round(t.py * 4096)))]))]));
   });
-  return field(3, Buffer.concat([field(1, Buffer.from('place')), ...features, ...keys.map(k => field(3, Buffer.from(k))), ...values.map(v => field(4, value(v))), varint(5 * 8), varint(4096), varint(15 * 8), varint(2)]));
+  return field(3, Buffer.concat([field(1, Buffer.from(name)), ...features, ...keys.map(k => field(3, Buffer.from(k))), ...values.map(v => field(4, value(v))), varint(5 * 8), varint(4096), varint(15 * 8), varint(2)]));
 }

@@ -329,7 +329,7 @@ export default {
     t.name = t.notes = t.days[0].notes = long;
     t.costs.at(-1).name = long;
     t.start = '2027-04-03'; // names the bookings too
-    w.net.answers.push([/wikipedia/, null], [/overpass/, JSON.stringify({ elements: [{ type: 'node', id: 1, lat: 35.7, lon: 139.8, tags: { name: long, tourism: 'museum', wikidata: 'Q1' } }] })]);
+    w.net.answers.push([/wikipedia/, null], [/overpass/, JSON.stringify({ elements: [{ type: 'node', id: 1, lat: 35.01, lon: 135.77, tags: { name: long, tourism: 'museum', wikidata: 'Q1' } }] })]);
     await p.seed([t]);
     const wide = () => p.page.evaluate(() => [...document.querySelectorAll('.scroll, .page, .panel-body, .top, .content, .foot')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.className}: ${e.scrollWidth} in ${e.clientWidth}`));
     const fits = async where => { await p.calm(); assert.deepEqual(await wide(), [], where); };

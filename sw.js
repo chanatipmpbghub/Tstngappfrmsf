@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the device, so it opens without internet.
 // VERSION is the same as in js/version.js. A test compares both, and FILES with the files on disk.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'js/app.js',
   'js/main.js', 'js/offline.js', 'js/version.js', 'js/zones.js', 'js/model/commands.js', 'js/model/history.js',

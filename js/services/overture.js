@@ -4,7 +4,7 @@ import { findIn, pointsIn, readHead, readList, tileId, tilesOf, unzip, ZOOM } fr
 import { ask, ServiceError } from './net.js';
 
 const HOME = 'https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/';
-const MOST_SQUARES = 500;  // about 50 km wide
+const MOST_SQUARES = 1000;  // about 55 km wide in Japan, 70 in Thailand
 const MOST_BYTES = 6e6;    // for one look at the map; a square in the middle of Bangkok has 3 MB
 const GAP = 65536;         // squares this close together in the file come in one request
 const LONGEST = 2e6;       // and a request is not longer than this, except for one large square

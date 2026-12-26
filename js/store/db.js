@@ -87,8 +87,9 @@ export async function openStore(name = 'friendly-planner') {
     cacheSet: (key, value) => use(['cache'], 'readwrite', c => done(c.put(value, key))),
     /** Forgets saved answers from before a moment. */
     cacheTrim: before => use(['cache'], 'readwrite', async c => {
-      const keys = await done(c.getAllKeys()), values = await done(c.getAll());
-      keys.forEach((k, i) => { if (values[i].at < before) c.delete(k); });
+      // one at a time: together they can be large
+      const all = c.openCursor();
+      await new Promise((resolve, reject) => { all.onerror = () => reject(all.error); all.onsuccess = () => { const at = all.result; if (!at) { resolve(); return; } if (at.value.at < before) at.delete(); at.continue(); }; });
     }),
 
     /** About how many characters each kind of thing takes. */

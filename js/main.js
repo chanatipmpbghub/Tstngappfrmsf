@@ -9,6 +9,7 @@ import { createMap } from './ui/map.js';
 import { drag } from './ui/drag.js';
 import { findZones } from './zones.js';
 import { keepOffline } from './offline.js';
+import { openFound } from './ui/found.js';
 import { openMenu } from './ui/menu.js';
 import { roomWords } from './ui/room.js';
 import { backUp } from './ui/share.js';
@@ -45,7 +46,7 @@ const planParts = screen => h('div', { class: 'segments', role: 'group', 'aria-l
 
 /** The parts of the page that stay while their content changes: { kind, title, top, body, map, foot, scroll } */
 let frame = null;
-const map = createMap({ onTap: id => part.map?.onTap(id) });
+const map = createMap({ onTap: id => part.map?.onTap(id), onMove: view => part.map?.onMove?.(view), onPlace: place => { ideas.remember(place); openFound(place); } });
 let part = {};
 
 function build(kind, screen) {
@@ -116,6 +117,7 @@ try {
   if (app.roomWords) app.emit();
   document.body.dataset.ready = '';
   keepOffline();
+  app.store.cacheTrim(Date.now() - 45 * 864e5).catch(() => {}); // answers this old are asked again anyway
 } catch (e) {
   console.warn(e);
   root.replaceChildren(h('main', { class: 'page' }, h('h1', {}, 'Friendly Planner cannot start'), h('p', {}, 'This browser does not let the app save on this device. If you are in Private Browsing, open it in a normal tab.')));

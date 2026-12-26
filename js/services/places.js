@@ -141,13 +141,19 @@ export async function overpassIn(box, kind, opts = {}) {
   });
 }
 
+/** A place of the street map, from what its picture knows. */
+export const fromMap = (t, [lon, lat]) => place({
+  name: t['name:en'] ?? t.name_en ?? t.name, local: t.name, lat, lon, category: categoryOf({ amenity: t.class, tourism: t.subclass }, ''), source: 'osm'
+}, {}, { what: kindWords(t.subclass === t.class || !t.subclass ? t.class : t.subclass), words: [t.subclass, t.class].join(' ').replaceAll('_', ' ') });
+
 const fromOverture = opts => p => {
   const path = p.path.split('>'), words = path.slice(-2).join(' ').replaceAll('_', ' ');
   return place({ ...p, category: categoryOf({}, words), source: 'overture' }, opts, { what: kindWords(path.at(-1)), words, weight: 1 + 1.5 * p.sure });
 };
 const NEAREST = 400;
 async function overtureIn(box, kind, opts) {
-  const { places, all } = await overture(box, { ...opts, onPart: opts.onPart && (l => opts.onPart(pick(l))) }), pick = l => l.filter(KINDS[kind].test).slice(0, NEAREST).map(fromOverture(opts));
+  const pick = l => l.filter(KINDS[kind].test).slice(0, NEAREST).map(fromOverture(opts));
+  const { places, all } = await overture(box, { ...opts, onPart: opts.onPart && (l => opts.onPart(pick(l))) });
   return Object.assign(pick(places), { all });
 }
 
@@ -155,12 +161,12 @@ async function overtureIn(box, kind, opts) {
 
 const plain = name => (name ?? '').normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 
-/** The same place in two sources: the same name close by, or next to each other with one name inside the other. */
+/** The same place in two sources: the same name close by (cafés of a chain can be a street apart), or next to each other with one name inside the other. */
 export function samePlace(a, b) {
   const far = km(a, b);
   if (far === null) return plain(a.name) === plain(b.name);
   const [x, y] = [[a.name, a.local], [b.name, b.local]].map(l => l.map(plain).filter(Boolean));
-  if (far < 1 && x.some(n => y.includes(n))) return true;
+  if (far < (a.category === 'Food' || b.category === 'Food' ? 0.2 : 1) && x.some(n => y.includes(n))) return true;
   return far < 0.08 && x.some(n => y.some(m => Math.min(n.length, m.length) > 3 && (n.includes(m) || m.includes(n))));
 }
 
@@ -203,7 +209,7 @@ export async function placesIn(box, kind, { onPart, ...opts } = {}) {
   const together = () => ranked(answers.filter(Boolean).reduce((all, l) => join(all, l), []).filter(p => inside(box, p)), box);
   const part = () => { if (left && onPart && !opts.signal?.aborted) { const places = together(); if (places.length) onPart({ places, box }); } };
   await Promise.all(sources.map(async (from, i) => {
-    try { answers[i] = await from(box, kind, from === overtureIn && onPart ? { ...opts, onPart: l => { answers[i] = l; part(); } } : opts); } catch (e) { failure ??= e; }
+    try { answers[i] = await from(box, kind, from === overtureIn && onPart ? { ...opts, onPart: l => { answers[i] = l; part(); } } : opts); } catch (e) { if (!(e instanceof ServiceError) && e.name !== 'AbortError') throw e; failure ??= e; }
     left--;
     part();
   }));

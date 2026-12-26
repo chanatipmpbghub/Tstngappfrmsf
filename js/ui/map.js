@@ -1,11 +1,16 @@
 // The map: streets when there is internet, and a drawn map of the same stops when there is not.
 import { h, svg } from './dom.js';
 import { located, project, sideSteps } from './map-offline.js';
+import { fromMap } from '../services/places.js';
 
 const STYLE = { light: 'https://tiles.openfreemap.org/styles/positron', dark: 'https://tiles.openfreemap.org/styles/dark' };
 const OFFLINE = 'No internet.', DOWN = 'No street map right now.', REST = ' Stops are in their true positions, without streets.';
 const NAMES_FROM = 500; // points wide
 const AGAIN = 60000; // after a failure, ask the map service again at most once a minute
+const FINGER = 16; // how far from a small place a tap may be, in points
+/** The places of the street map worth a picture, the most useful for a trip first. Shops and doctors only from close by: a town has too many. The rest (benches, bins, offices…) never. */
+const FIRST = ['attraction museum art_gallery castle monument zoo aquarium amusement_park theatre', 'place_of_worship park garden stadium music cinema campsite picnic_site swimming harbor ferry_terminal railway', 'cafe restaurant bar beer ice_cream bakery fast_food lodging golf'].map(l => l.split(' '));
+const CLOSE = 'grocery shop clothing_store gift alcohol_shop hospital pharmacy library'.split(' ');
 
 let library;
 const load = () => library ??= import('../../vendor/maplibre/maplibre-gl.mjs').catch(e => { library = null; throw e; });
@@ -14,14 +19,16 @@ const colourOf = n => getComputedStyle(document.documentElement).getPropertyValu
 
 /**
  * @typedef {{ id: string, n?: number, name: string, lat: number, lon: number, colour: number, faded?: boolean }} Pin A faded pin does not decide what the map shows. With n a numbered stop, without it a dot with its name.
- * @param {{ onTap: (id: string) => void, onMode?: (mode: 'live'|'drawn') => void, patience?: number }} options onMode: the streets came, or did not. patience: how long to wait for them, in milliseconds
- * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[], aim?: { lat, lon, zoom } }, fresh?: boolean): void, centre(): { lat, lon }|null, look(): void, destroy(): void }}
+ * @typedef {{ south: number, west: number, north: number, east: number }} Box
+ * @param {{ onTap: (id: string) => void, onPlace?: (place: object) => void, onMove?: (view: Box) => void, onMode?: (mode: 'live'|'drawn') => void, patience?: number }} options
+ *   onTap: a pin or one of the `places`. onPlace: a place of the street map itself. onMove: a hand moved the map. onMode: the streets came, or did not. patience: how long to wait for them, in milliseconds
+ * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[], aim?: { lat, lon, zoom }, view?: Box, places?: { id, name, lat, lon, icon }[] }, fresh?: boolean): void, centre(): { lat, lon }|null, look(): void, destroy(): void }}
  */
-export function createMap({ onTap, onMode, patience = 8000 }) {
+export function createMap({ onTap, onPlace, onMove, onMode, patience = 8000 }) {
   const note = h('p', { class: 'map-note', role: 'status', hidden: true }), live = h('div', { class: 'map-live' }), drawn = h('div', { class: 'map-drawn' });
   const empty = h('p', { class: 'map-empty', hidden: true }, 'Places you add appear here.');
   const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live, empty));
-  let map = null, gl = null, ready = false, styled = false, markers = [], data = { points: [], lines: [] }, fitted = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
+  let map = null, gl = null, ready = false, styled = false, markers = [], data = { points: [], lines: [] }, fitted = '', seen = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
 
   const pin = p => h('button', { type: 'button', class: 'pin' + (p.n ? '' : ' dot') + (p.faded ? ' faded' : ''), 'aria-label': p.n ? `${p.n}, ${p.name}` : p.name, style: { '--pin': `var(--city-${p.colour})` }, onClick: () => onTap(p.id) },
     h('span', { class: 'pin-mark' }, p.n ? String(p.n) : ''), !p.n && !p.faded && h('span', { class: 'pin-name' }, p.name));
@@ -88,12 +95,12 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
     map = null;
     ready = false;
     styled = false;
-    fitted = '';
+    fitted = seen = '';
     live.replaceChildren();
   }
 
   async function start() {
-    if (map || starting || over || !(located(data.points).length || data.aim)) return;
+    if (map || starting || over || !(located(data.points).length || data.aim || data.view)) return;
     if (navigator.onLine === false) { useDrawn(OFFLINE); return; }
     if (Date.now() - failedAt < AGAIN) return;
     starting = true;
@@ -103,12 +110,19 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
       gl = await load();
       if (over || !starting) return;
       dark = isDark();
-      const c = located(data.points)[0] ?? data.aim;
-      map = new gl.Map({ container: live, style: STYLE[dark ? 'dark' : 'light'], center: [c.lon, c.lat], zoom: c.zoom ?? 11, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false }, fadeDuration: 0 });
+      const c = located(data.points)[0] ?? data.aim ?? { lat: (data.view.south + data.view.north) / 2, lon: (data.view.west + data.view.east) / 2 };
+      map = new gl.Map({ container: live, style: STYLE[dark ? 'dark' : 'light'], center: [c.lon, c.lat], zoom: c.zoom ?? 11, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: live.clientWidth < 500 }, fadeDuration: 0 });
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
       map.on('error', e => fail(e.error)); // a missing picture later on is no reason to leave the map
-      map.on('moveend', nameStops);
+      map.on('moveend', e => {
+        nameStops();
+        if (!e.originalEvent || !ready) return; // the app moved it
+        const b = map.getBounds(), round = 360 * Math.round(map.getCenter().lng / 360), view = { south: b.getSouth(), west: b.getWest() - round, north: b.getNorth(), east: b.getEast() - round };
+        seen = words(view);
+        onMove?.(view);
+      });
+      map.on('click', tapped);
       map.on('style.load', () => {
         clearTimeout(timer);
         starting = false;
@@ -126,6 +140,42 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
 
   const feature = (l, at) => ({ type: 'Feature', properties: { colour: colourOf(l.colour), dotted: !!l.dotted }, geometry: { type: 'LineString', coordinates: l.ids.map(id => at.get(id)).filter(Boolean) } });
 
+  // ---- Small places: those of the street map, and those that were found ----
+
+  function smallPlaces() {
+    const size = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16, ink = dark ? '#D5D9D5' : '#4A4F4C', land = dark ? '#1B1E1D' : '#FFFFFF';
+    const text = { 'text-font': ['Noto Sans Regular'], 'text-size': Math.min(18, 11.5 * size), 'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 8, 'text-optional': true };
+    const paint = { 'text-color': ink, 'text-halo-color': land, 'text-halo-width': 1.3, 'icon-opacity': dark ? 0.85 : 1 };
+    const under = map.getLayer('ways') ? 'ways' : undefined;
+    if (map.getSource('openmaptiles') && !map.getLayer('street-places')) map.addLayer({
+      id: 'street-places', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13,
+      filter: ['all', ['has', 'name'], ['any', ['in', ['get', 'class'], ['literal', FIRST.flat()]], ['all', ['>=', ['zoom'], 16], ['in', ['get', 'class'], ['literal', CLOSE]]]]],
+      layout: { 'icon-image': ['coalesce', ['image', ['get', 'class']], ['image', 'dot_10']], 'icon-size': 0.85, 'symbol-sort-key': ['+', ['match', ['get', 'class'], ...FIRST.flatMap((l, i) => [l, i * 1000]), 3000], ['get', 'rank']], 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']], ...text }, paint
+    }, under);
+    if (!data.places) { // no list of found places here, and no credits for them
+      for (const l of ['found', 'found-dots']) if (map.getLayer(l)) map.removeLayer(l);
+      if (map.getSource('found')) map.removeSource('found');
+      return;
+    }
+    const places = { type: 'FeatureCollection', features: data.places.map((p, i) => ({ type: 'Feature', properties: { id: p.id, name: p.name, icon: p.icon ?? 'attraction', order: i }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) };
+    if (map.getSource('found')) { map.getSource('found').setData(places); return; }
+    map.addSource('found', { type: 'geojson', data: places, attribution: '<a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>' });
+    map.addLayer({ id: 'found-dots', type: 'circle', source: 'found', paint: { 'circle-radius': 4 * size, 'circle-color': colourOf(0), 'circle-stroke-width': 1.5, 'circle-stroke-color': land } }, under);
+    map.addLayer({ id: 'found', type: 'symbol', source: 'found', layout: { 'icon-image': ['coalesce', ['image', ['get', 'icon']], ['image', 'dot_10']], 'symbol-sort-key': ['get', 'order'], 'text-field': ['get', 'name'], ...text }, paint }, under);
+  }
+
+  /** A tap next to a small place counts too. Of several, the nearest. */
+  function tapped(e) {
+    if (e.originalEvent.target.closest('.pin') || !ready || !styled) return;
+    const { x, y } = e.point, layers = ['found', 'found-dots', ...(onPlace ? ['street-places'] : [])].filter(l => map.getLayer(l));
+    const hits = map.queryRenderedFeatures([[x - FINGER, y - FINGER], [x + FINGER, y + FINGER]], { layers }).filter(f => f.geometry.type === 'Point');
+    const far = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y) + (f.source === 'found' ? 0 : FINGER / 2); }, [hit] = hits.sort((a, b) => far(a) - far(b));
+    if (!hit) return;
+    if (hit.source === 'found') onTap(hit.properties.id); else onPlace(fromMap(hit.properties, hit.geometry.coordinates));
+  }
+
+  const words = view => Object.values(view).map(n => n.toFixed(4)).join();
+
   function paint() {
     const points = located(data.points), at = new Map(points.map(p => [p.id, [p.lon, p.lat]])), steps = sideSteps(points);
     const lines = { type: 'FeatureCollection', features: data.lines.map(l => feature(l, at)).filter(f => f.geometry.coordinates.length > 1) };
@@ -136,6 +186,7 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
       map.addLayer({ id: 'ways', type: 'line', source: 'ways', filter: ['!', ['get', 'dotted']], layout, paint: look });
       map.addLayer({ id: 'ways-dotted', type: 'line', source: 'ways', filter: ['get', 'dotted'], layout, paint: { ...look, 'line-dasharray': [0.1, 2.4] } });
     }
+    if (styled) smallPlaces();
     markers.forEach(m => m.remove());
     markers = points.map((p, i) => new gl.Marker({ element: pin(p), offset: [steps[i] * 18, 0] }).setLngLat([p.lon, p.lat]).addTo(map));
     fit(points);
@@ -155,6 +206,14 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
     const points = all.some(p => !p.faded) ? all.filter(p => !p.faded) : [];
     const key = points.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).sort().join(' ');
     if (!live.clientWidth) return;
+    if (data.view) {
+      const { south, west, north, east } = data.view;
+      if (seen === words(data.view)) return;
+      seen = words(data.view);
+      map.resize();
+      map.fitBounds([[west, south], [east, north]], { padding: 0, animate: false });
+      return;
+    }
     if (!points.length && data.aim && fitted !== 'aim') { fitted = 'aim'; map.resize(); map.jumpTo({ center: [data.aim.lon, data.aim.lat], zoom: data.aim.zoom }); }
     if (!points.length || key === fitted) return;
     fitted = key;
@@ -172,7 +231,7 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
   const size = new ResizeObserver(() => {
     if (!ready) { draw(); return; }
     map.resize();
-    if (width !== drawn.clientWidth) { width = drawn.clientWidth; fitted = ''; } // turned, or another window size
+    if (width !== drawn.clientWidth) { width = drawn.clientWidth; fitted = seen = ''; } // turned, or another window size
     fit(located(data.points));
     nameStops();
   });
@@ -182,8 +241,8 @@ export function createMap({ onTap, onMode, patience = 8000 }) {
     el,
     show(next, fresh) {
       data = next;
-      if (fresh) fitted = '';
-      empty.hidden = !!(located(data.points).length || data.aim);
+      if (fresh) fitted = seen = '';
+      empty.hidden = !!(located(data.points).length || data.aim || data.view);
       if (ready) paint(); else { draw(); start(); }
     },
     /** The middle of the map, when the streets are shown. */

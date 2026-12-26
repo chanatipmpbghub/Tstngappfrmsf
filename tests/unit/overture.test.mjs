@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boxAround, tileId, tileOf } from '../../js/services/archive.js';
+import { boxAround, tileId, tileOf, tilesOf } from '../../js/services/archive.js';
 import { overture } from '../../js/services/overture.js';
 import { KINDS, kindOf, pictureOf } from '../../js/services/kinds.js';
 import { archive, LISTING, real } from '../fixtures/overture.mjs';
@@ -31,6 +31,10 @@ test('squares of the map are numbered as in the file', () => {
   assert.equal(tileId(0, 0, 0), 0);
   const t = tileOf(MUSI);
   assert.deepEqual([t.x, t.y], [12806, 7522]);
+});
+
+test('a box at the edge of the world stays inside it', () => {
+  for (const p of [{ lat: -17.7, lon: 179.99 }, { lat: 84.9, lon: 0 }, { lat: -17.7, lon: -179.99 }]) assert.ok(tilesOf(boxAround(p, 20), 1000).tiles.every(t => t.x >= 0 && t.x < 2 ** 14 && t.y >= 0 && t.y < 2 ** 14));
 });
 
 test('a real square near Khao Yai is read: names, positions, kinds', async () => {

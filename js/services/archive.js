@@ -27,8 +27,8 @@ const place = (x, y) => ({ lon: x / 2 ** ZOOM * 360 - 180, lat: Math.atan(Math.s
 /** The squares of a box, those in the middle first, at most `most`. */
 export function tilesOf(box, most) {
   const a = tileOf({ lat: box.north, lon: box.west }), b = tileOf({ lat: box.south, lon: box.east }), c = tileOf(middle(box)), cx = c.x + c.px, cy = c.y + c.py;
-  const half = Math.ceil(Math.sqrt(most)), out = [];
-  for (let x = Math.max(a.x, c.x - half); x <= Math.min(b.x, c.x + half); x++) for (let y = Math.max(a.y, c.y - half); y <= Math.min(b.y, c.y + half); y++) out.push({ x, y, far: Math.hypot(x + 0.5 - cx, y + 0.5 - cy) });
+  const half = Math.ceil(Math.sqrt(most)), out = []; // no more than needed, also when the whole world is on screen
+  for (let x = Math.max(0, a.x, c.x - half); x <= Math.min(2 ** ZOOM - 1, b.x, c.x + half); x++) for (let y = Math.max(a.y, c.y - half); y <= Math.min(b.y, c.y + half); y++) out.push({ x, y, far: Math.hypot(x + 0.5 - cx, y + 0.5 - cy) });
   return { tiles: out.sort((p, q) => p.far - q.far).slice(0, most), all: (b.x - a.x + 1) * (b.y - a.y + 1) <= Math.min(most, out.length) };
 }
 

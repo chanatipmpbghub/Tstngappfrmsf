@@ -72,6 +72,20 @@ test('a source that is down is said, and only when all are down it fails', async
   await assert.rejects(placesIn(boxAround(PARK, 10), 'cafes', web({ file: null, osm: null }).opts), { kind: 'down' });
 });
 
+test('what is saved already is told first, while the rest is on its way', async () => {
+  const w = web({ file: CAFES }), parts = [];
+  await placesIn(boxAround({ lat: 14.46, lon: 101.39 }, 2), 'cafes', w.opts);
+  const r = await placesIn(boxAround(PARK, 20), 'cafes', { ...w.opts, onPart: x => parts.push(names(x)) });
+  assert.deepEqual([r.partial, r.places.length, parts[0]], [false, 6, ['Yellow Submarine', 'Baimaibi']]);
+});
+
+test('two branches of a chain in one street are two places, one park in two sources is one', async () => {
+  const r = await placesIn(boxAround(PARK, 10), 'cafes', web({ file: [cafe('Café Amazon', 14.45, 101.37), cafe('Café Amazon', 14.454, 101.37), cafe('Café Amazon', 14.4501, 101.37)] }).opts);
+  assert.equal(r.places.length, 2);
+  const s = await placesIn(boxAround(PARK, 10), 'nature', web({ wiki: [article('Lumphini Park', 14.45, 101.37, 'Park in Bangkok, Thailand')], osm: [node('Lumphini Park', 14.454, 101.37, { leisure: 'park', wikidata: 'Q1' })] }).opts);
+  assert.equal(s.places.length, 1);
+});
+
 test('where little is near the middle, the look goes further by itself', async () => {
   const far = Array.from({ length: 20 }, (_, i) => cafe('Far ' + i, 14.6 + i * 0.002, 101.4)), w = web({ file: far });
   const r = await placesAround(PARK, 'cafes', w.opts);

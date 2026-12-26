@@ -47,7 +47,7 @@ const pale = look => {
 const cut = () => {
   const area = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('#app'), out = new Set();
   for (const e of area.querySelectorAll('*')) {
-    if (!e.getClientRects().length || e.closest('.map, .aim, svg, option, .chips')) continue;
+    if (!e.getClientRects().length || e.closest('.map, .aim, svg, option, .chips, .slide')) continue;
     const s = getComputedStyle(e), r = e.getBoundingClientRect(), say = () => `${e.tagName.toLowerCase()}.${e.className} “${(e.textContent || e.value || '').trim().slice(0, 30)}”`;
     if (r.width && (r.left < -1 || r.right > innerWidth + 1)) out.add(say() + ` beside the screen: ${Math.round(r.left)} to ${Math.round(r.right)}`);
     if (s.display === 'inline' || e.matches('input, select, textarea, .meter *')) continue;
