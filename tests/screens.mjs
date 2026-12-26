@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { serve } from './serve.mjs';
 import { fakeWeb } from './fake-web.mjs';
+import { person } from './person.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const size = process.argv[2] ?? 'phone', only = process.argv.find(a => a.startsWith('--only='))?.slice(7);
@@ -29,48 +30,10 @@ async function world() {
       page.on('pageerror', e => errors.push(e.message));
       page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|WebGL/.test(m.text())) errors.push(m.text()); });
       await page.clock.setFixedTime(new Date(clock));
-      return helpers(page, w);
+      return person(page, w, shots);
     }
   };
   return w;
-}
-
-/** Small words for the tests: p.tap('New trip'), p.see('Day 1'). */
-function helpers(page, w) {
-  const by = (name, where = page) => typeof name === 'string' ? where.getByRole('button', { name, exact: true }).or(where.getByRole('link', { name, exact: true })) : where.getByRole('button', { name }).or(where.getByRole('link', { name }));
-  /** What a finger can reach: the top panel when one is open. */
-  const top = async () => await page.locator('dialog[open]').count() ? page.locator('dialog[open]').last() : page;
-  const p = {
-    page,
-    /** Puts trips and settings on the device before the app opens. */
-    async seed(trips = [], settings = {}) {
-      await page.goto(w.url + 'README.md');
-      await page.evaluate(async ([trips, settings]) => {
-        const { openStore } = await import('/js/store/db.js');
-        const s = await openStore();
-        for (const t of trips) await s.save(t);
-        for (const [k, v] of Object.entries({ continueHere: true, home: 'THB', ...settings })) await s.setSetting(k, v);
-      }, [trips, settings]);
-    },
-    async open(route = '#/') { await page.goto(w.url + route); await page.locator('body[data-ready]').waitFor(); await p.calm(); },
-    calm: () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))),
-    async tap(name, nth = 0) { await by(name, await top()).nth(nth).click(); await p.calm(); },
-    async fill(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('input, textarea')).fill(value); },
-    async choose(label, value) { await (await top()).getByLabel(label, { exact: true }).and(page.locator('select')).selectOption(value); },
-    async see(text, more = {}) { await page.getByText(text, { exact: typeof text === 'string', ...more }).first().waitFor({ state: 'visible' }); },
-    has: text => page.getByText(text).filter({ visible: true }).count().then(n => n > 0),
-    button: by,
-    text: (sel = 'body') => page.locator(sel).first().innerText(),
-    /** The saved trip, straight from the device. */
-    saved: id => page.evaluate(async id => (await (await import('/js/store/db.js')).openStore()).trip(id), id),
-    savedAll: () => page.evaluate(async () => (await (await import('/js/store/db.js')).openStore()).trips()),
-    shot: name => page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled' }),
-    async until(test, what, ms = 5000) {
-      const end = Date.now() + ms;
-      for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error('Never happened: ' + what); await page.waitForTimeout(40); }
-    }
-  };
-  return p;
 }
 
 let failed = 0;

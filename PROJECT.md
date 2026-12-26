@@ -16,6 +16,8 @@
 - `js/store`: saving on the device, earlier versions, the backup file.
 - `js/services`: one small part for each outside service. All requests go through `net.js`.
 - `js/ui`: one file per screen. Every screen draws from the same calculated view.
-- `tests/unit` runs in Node. The other tests open the app in Chromium.
+- `sw.js` keeps the app for use without internet. Every new file goes in its list; a test checks that.
+- `tests/unit` runs in Node. The other tests open the app in Chromium with recorded answers, never the real services. `tests/whole-trip.mjs` is the promise of release 1 from start to end.
+- `check.html` is not part of the app. It shows which services answer on the owner's iPhone, and is removed when that is known.
 
 There is no build step and nothing to install. The app shares its web address with the owner's other app, Frameroll, so storage and cache names start with `friendly-planner`, and other names are never touched.
