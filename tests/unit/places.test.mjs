@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass } from '../../js/services/places.js';
+import { isPlaceToVisit, categoryOf, searchPhoton, searchWikipedia, nearbyWikipedia, nearbyOverpass, search } from '../../js/services/places.js';
 
 const file = n => fs.readFileSync(new URL('../fixtures/' + n, import.meta.url), 'utf8');
 /** Answers every request with one recorded file and remembers the addresses asked. */
@@ -75,4 +75,35 @@ test('an answer without the expected parts is reported as bad', async () => {
 test('Wikipedia with nothing nearby gives an empty list', async () => {
   const o = { ...recorded('photon-ueno.json'), fetchFn: async () => new Response('{"batchcomplete":true}') };
   assert.deepEqual(await nearbyWikipedia(asakusa, o), []);
+});
+
+// ---- Which service answers ----
+
+/** Answers by service. null means it is down. */
+const services = table => { const o = { asked: [], sleep: async () => {}, now: () => Date.parse('2026-12-26'), online: () => true, today: '2026-12-26', fetchFn: async u => { const k = Object.keys(table).find(x => u.includes(x)); o.asked.push(decodeURIComponent(u)); if (table[k] === null) throw new TypeError('failed'); return new Response(file(table[k])); } }; return o; };
+
+test('search asks Photon first, and Wikipedia when Photon is down or knows nothing', async () => {
+  const both = services({ photon: 'photon-ueno.json', wikipedia: 'wiki-search-ueno-zoo.json' });
+  assert.deepEqual([(await search('Ueno Zoo', asakusa, both)).from, both.asked.length], ['photon', 1]);
+  const r = await search('Ueno Zoo', asakusa, services({ photon: null, wikipedia: 'wiki-search-ueno-zoo.json' }));
+  assert.equal(r.from, 'wikipedia');
+  assert.ok(r.places.some(p => p.name === 'Ueno Zoo'));
+  const empty = services({ photon: 'photon-ueno.json', wikipedia: 'wiki-search-ueno-zoo.json' }), real = empty.fetchFn;
+  empty.fetchFn = async u => u.includes('photon') ? new Response('{"features":[]}') : real(u);
+  assert.equal((await search('Ueno Zoo', asakusa, empty)).from, 'wikipedia');
+});
+
+test('search with both services down says so', () => assert.rejects(search('x', null, services({ photon: null, wikipedia: null })), { kind: 'down' }));
+
+test('a cancelled search stops and asks nobody else', async () => {
+  const o = services({ photon: null, wikipedia: 'wiki-search-ueno-zoo.json' }), stop = new AbortController();
+  stop.abort();
+  await assert.rejects(search('x', null, { ...o, signal: stop.signal }), { name: 'AbortError' });
+  assert.equal(o.asked.length, 0);
+});
+
+test('a search for a city asks only for towns and islands', async () => {
+  const o = services({ photon: 'photon-ueno.json' });
+  await search('Kyoto', null, { ...o, towns: true });
+  assert.match(o.asked[0], /osm_tag=place:city&osm_tag=place:town&osm_tag=place:village&osm_tag=place:island/);
 });

@@ -10,6 +10,7 @@ const size = process.argv[2] ?? 'phone', only = process.argv.find(a => a.startsW
 const device = { phone: devices['iPhone 13'], ipad: devices['iPad (gen 7) landscape'] }[size];
 const root = path.join(import.meta.dirname, '..'), shots = path.join(root, 'shots', size);
 fs.mkdirSync(shots, { recursive: true });
+if (!only) for (const f of fs.readdirSync(shots)) if (f.startsWith('FAILED ')) fs.rmSync(path.join(shots, f));
 
 const files = fs.readdirSync(path.join(root, 'tests/screens')).filter(f => f.endsWith('.mjs')).sort();
 const tests = [];
@@ -52,8 +53,8 @@ function helpers(page, w) {
     async open(route = '#/') { await page.goto(w.url + route); await page.locator('body[data-ready]').waitFor(); await p.calm(); },
     calm: () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)))),
     async tap(name, nth = 0) { await by(name).nth(nth).click(); await p.calm(); },
-    async fill(label, value) { await page.getByLabel(label, { exact: true }).fill(value); },
-    async choose(label, value) { await page.getByLabel(label, { exact: true }).selectOption(value); },
+    async fill(label, value) { await page.getByLabel(label, { exact: true }).and(page.locator('input, textarea')).fill(value); },
+    async choose(label, value) { await page.getByLabel(label, { exact: true }).and(page.locator('select')).selectOption(value); },
     async see(text, more = {}) { await page.getByText(text, { exact: typeof text === 'string', ...more }).first().waitFor({ state: 'visible' }); },
     has: text => page.getByText(text).filter({ visible: true }).count().then(n => n > 0),
     button: by,
@@ -61,7 +62,7 @@ function helpers(page, w) {
     /** The saved trip, straight from the device. */
     saved: id => page.evaluate(async id => (await (await import('/js/store/db.js')).openStore()).trip(id), id),
     savedAll: () => page.evaluate(async () => (await (await import('/js/store/db.js')).openStore()).trips()),
-    shot: name => page.screenshot({ path: path.join(shots, name + '.png') }),
+    shot: name => page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled' }),
     async until(test, what, ms = 5000) {
       const end = Date.now() + ms;
       for (;;) { const v = await test(); if (v) return v; if (Date.now() > end) throw new Error('Never happened: ' + what); await page.waitForTimeout(40); }

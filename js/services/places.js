@@ -26,7 +26,8 @@ export function categoryOf(tags, description) {
 
 export async function searchPhoton(q, near, opts = {}) {
   const at = near ? { lat: near.lat, lon: near.lon } : {};
-  const d = await ask('photon', link('https://photon.komoot.io/api/', { q, limit: 8, lang: 'en', ...at }), opts);
+  const only = opts.towns ? ['city', 'town', 'village', 'island'].map(t => '&osm_tag=place:' + t).join('') : '';
+  const d = await ask('photon', link('https://photon.komoot.io/api/', { q, limit: 8, lang: 'en', ...at }) + only, opts);
   if (!Array.isArray(d?.features)) throw new ServiceError('bad');
   return d.features.filter(f => f.properties?.name && f.geometry?.coordinates).map(({ properties: p, geometry }) => newPlace({
     name: p.name,
@@ -59,6 +60,28 @@ export async function searchWikipedia(q, near, opts = {}) {
   const where = near ? ` nearcoord:30km,${near.lat},${near.lon}` : '';
   const pages = await wikipedia({ generator: 'search', gsrsearch: q + where, gsrlimit: 8, prop: 'coordinates|description' }, opts);
   return pages.sort((a, b) => a.index - b.index).map(fromArticle(opts));
+}
+
+/** Which service is asked first when searching by name. The next one is asked when it is down or finds nothing. */
+export const SEARCH_ORDER = ['photon', 'wikipedia'];
+const SEARCH = { photon: searchPhoton, wikipedia: searchWikipedia };
+
+/** @param {object} opts As for ask(), and `towns` to find only cities, towns and islands. @returns {Promise<{places, from}>} */
+export async function search(q, near, opts = {}) {
+  let failure = null, answered = null;
+  for (const from of SEARCH_ORDER) {
+    opts.signal?.throwIfAborted();
+    try {
+      const places = await SEARCH[from](q, near, opts);
+      if (places.length) return { places, from };
+      answered ??= { places, from };
+    } catch (e) {
+      if (!(e instanceof ServiceError)) throw e;
+      failure ??= e;
+    }
+  }
+  if (answered) return answered;
+  throw failure;
 }
 
 export async function nearbyWikipedia(at, opts = {}) {

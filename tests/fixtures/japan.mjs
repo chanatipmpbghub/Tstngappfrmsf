@@ -53,7 +53,7 @@ const ticket = { number: 'NH 1', provider: 'ANA', fromStop: 'BKK', toStop: 'HND'
 /** At least one use of every command, for tests that must hold after any of them. */
 export const everyCommand = () => [
   ['renameTrip', { name: 'Spring' }], ['setStart', { date: '2027-04-03' }], ['setStart', { date: null }], ['startEarly', { today: '2027-03-31' }], ['setBudget', { amount: 50000 }], ['setNotes', { text: 'Visa' }],
-  ['addCity', { place: kobe }], ['setNights', { cityId: 'tokyo', nights: 4 }], ['setNights', { cityId: 'tokyo', nights: 1 }], ['setNights', { cityId: 'kyoto', nights: 1 }],
+  ['addCity', { place: kobe }], ['setCityPlace', { cityId: 'tokyo', place: kobe }], ['setItemPosition', { itemId: 'ueno', lat: 35, lon: 139 }], ['setNights', { cityId: 'tokyo', nights: 4 }], ['setNights', { cityId: 'tokyo', nights: 1 }], ['setNights', { cityId: 'kyoto', nights: 1 }],
   ['removeCity', { cityId: 'tokyo' }], ['removeCity', { cityId: 'kyoto' }], ['cityToDayTrip', { cityId: 'hakone' }], ['moveCity', { cityId: 'kyoto', to: 0 }], ['moveCity', { cityId: 'tokyo', to: 2 }],
   ['addDayTrip', { dayId: 'd3', place: kobe }], ['removeDayTrip', { dayId: 'd3' }], ['setDayStart', { dayId: 'd1', start: 600 }], ['setDayNotes', { dayId: 'd1', text: 'Early' }], ['setZone', { cityId: 'tokyo', tz: 'Asia/Seoul' }],
   ['addItem', { place: kobe, dayId: 'd2' }], ['addItem', { place: kobe, dayId: null }], ['moveItem', { itemId: 'ueno', dayId: 'd2', index: 0 }], ['moveItem', { itemId: 'sky', dayId: null, index: 0 }], ['nudgeItem', { itemId: 'ueno', by: 1 }], ['removeItem', { itemId: 'senso' }], ['removeItem', { itemId: 'sky' }],

@@ -2,7 +2,7 @@
 import { app } from '../app.js';
 import { h, button } from './dom.js';
 import { choose, openPanel } from './panel.js';
-import { textBox } from './forms.js';
+import { dateBox, dateOf, textBox } from './forms.js';
 
 export function openMenu() {
   const items = [
@@ -19,6 +19,12 @@ export function openMenu() {
 function rename() {
   const name = textBox('Trip name', app.trip.name);
   openPanel({ title: 'Rename', body: name, form: { onSave: () => app.act('renameTrip', { name: name.input.value }) } });
+}
+
+/** The one date you choose. All others follow from it. */
+export function openStart() {
+  const date = dateBox('First day', app.trip.start);
+  openPanel({ title: 'First day', body: date, form: { onSave: () => app.act('setStart', { date: dateOf(date.input) }) } });
 }
 
 async function remove() {

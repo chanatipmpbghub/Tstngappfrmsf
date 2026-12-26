@@ -1,6 +1,7 @@
 // What the whole trip looks like: conflicts, totals, status, and the one view every screen reads.
 import { addDays, dayName, daysBetween, range } from './dates.js';
 import { cityDates, dateOfDay, planDay } from './plan.js';
+import { endpoint, km } from './travel.js';
 
 const UPCOMING_FROM = 14; // days before the first day
 const REMIND_AFTER = 7, REMIND_WHILE_TRAVELLING = 2; // days without a backup
@@ -33,6 +34,15 @@ export function conflicts(trip, days = trip.days.map(d => planDay(trip, d.id))) 
 export function newConflicts(before, after) {
   const known = new Set(conflicts(before).map(c => c.key));
   return conflicts(after).filter(c => !known.has(c.key));
+}
+
+/** The first place of the first morning in a city, when a new hotel is over 3 km further from it than the old one. */
+export function furtherFromNextStop(before, after, cityId) {
+  const days = after.days.filter(d => d.cityId === cityId), morning = after.cities[0].id === cityId ? days[0] : days[1];
+  const first = morning && !morning.town && after.items.find(i => i.dayId === morning.id);
+  if (!first) return null;
+  const [old, now] = [before, after].map(t => km(endpoint(t, 'city:' + cityId), first.place));
+  return old !== null && now !== null && now - old > 3 ? { km: Math.round(now - old), name: first.place.name } : null;
 }
 
 /** Rough cost in the home currency. Things without a price are counted, never treated as free. */

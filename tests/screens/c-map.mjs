@@ -88,6 +88,14 @@ export default {
     w.errors.length = 0; // MapLibre reports the missing WebGL itself
   },
 
+  async 'a journey between cities is a dotted line'(w) {
+    const p = await mapPage(w, { points: TOKYO.map(t => ({ ...t, n: undefined })), lines: [{ ...LINE[0], dotted: true }] });
+    await p.mode('live');
+    const dark = async () => { const [, b, c] = await p.pins(); let n = 0; for (let i = 3; i <= 7; i++) { const d = await p.pixel(b.x + (c.x - b.x) * i / 10, b.y + (c.y - b.y) * i / 10); if (d.some((v, k) => k % 4 === 0 && v < 120 && d[k + 1] < 140)) n++; } return n; };
+    await p.until(async () => await dark() >= 2, 'dots between the cities');
+    await p.shot('map-dotted');
+  },
+
   async 'the dark look uses the dark map'(w) {
     const p = await mapPage(w);
     await p.mode('live');

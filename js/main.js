@@ -5,6 +5,9 @@ import { h, button } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { closeAllPanels, redrawPanels } from './ui/panel.js';
 import { clearSticky, hideToast, stickyToast, toast } from './ui/toast.js';
+import { createMap } from './ui/map.js';
+import { drag } from './ui/drag.js';
+import { findZones } from './zones.js';
 import { openMenu } from './ui/menu.js';
 import { backUp } from './ui/share.js';
 import * as trips from './ui/trips.js';
@@ -32,38 +35,64 @@ const PLAN = [['cities', 'Cities'], ['day', 'Days'], ['ideas', 'Ideas']];
 const planParts = screen => h('div', { class: 'segments', role: 'group', 'aria-label': 'Parts of the plan' }, PLAN.map(([to, label]) =>
   button(label, () => app.goTrip(to, to === 'day' ? app.openDay?.id : undefined), { kind: 'segment', 'aria-pressed': String(to === screen) })));
 
-function draw() {
-  look();
-  const { screen, dayId } = app.route, address = [app.trip?.id, screen, dayId].join('/');
-  const same = shown === address, old = root.querySelector('.scroll'), scroll = same ? old?.scrollTop : 0;
-  const key = same && root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  if (!same) { closeAllPanels(); if (shown) hideToast(); }
+/** The parts of the page that stay while their content changes: { kind, title, tabs, top, body, map, foot, scroll } */
+let frame = null;
+const map = createMap({ onTap: id => part.map?.onTap(id) });
+let part = {};
 
-  const part = SCREENS[screen].render(app);
-  if (screen === 'trips') root.replaceChildren(h('main', { class: 'scroll page' }, part.body));
-  else {
-    const head = h('header', { class: 'bar' }, button('Trips', () => app.go('#/'), { kind: 'plain back' }, icon('back', 22), 'Trips'), h('h1', { class: 'bar-title' }, app.trip.name),
-      wide.matches && tabs(screen), h('span', { class: 'bar-end' }, button('Trip menu', openMenu, { kind: 'plain square', 'aria-label': 'Trip menu' }, icon('more', 24))));
-    const top = [['cities', 'day', 'ideas'].includes(screen) && planParts(screen), part.top];
-    const content = h('div', { class: 'content' }, part.body);
-    if (wide.matches && part.map) root.replaceChildren(head, h('div', { class: 'split' },
-      h('main', { class: 'side' }, top, h('div', { class: 'scroll' }, content)), h('div', { class: 'map-side' }, part.map, part.foot)));
-    else root.replaceChildren(...[head, h('main', { class: 'fill' }, top, h('div', { class: 'scroll' }, part.map, content)), !wide.matches && tabs(screen)].filter(Boolean));
+function build(kind, screen) {
+  if (kind === 'trips') {
+    const body = h('main', { class: 'scroll page' });
+    root.replaceChildren(body);
+    return { kind, body, scroll: body };
+  }
+  const slot = c => h('div', { class: c }), f = { kind, title: h('h1', { class: 'bar-title' }), top: slot('top'), body: slot('content'), map: slot('map-slot'), foot: slot('foot'), scroll: slot('scroll') };
+  const head = h('header', { class: 'bar' }, button('Trips', () => app.go('#/'), { kind: 'plain back' }, icon('back', 22), 'Trips'), f.title,
+    kind === 'wide' && tabs(screen), h('span', { class: 'bar-end' }, button('Trip menu', openMenu, { kind: 'plain square', 'aria-label': 'Trip menu' }, icon('more', 24))));
+  if (kind === 'wide') {
+    f.scroll.append(f.body);
+    root.replaceChildren(head, h('div', { class: 'split' }, h('main', { class: 'side' }, f.top, f.scroll), h('div', { class: 'map-side' }, f.map, f.foot)));
+  } else {
+    f.scroll.append(f.map, f.body);
+    root.replaceChildren(head, h('main', { class: 'fill' }, f.top, f.scroll), tabs(screen));
+  }
+  return f;
+}
+
+function draw() {
+  if (drag.active) { drag.after = draw; return; }
+  look();
+  const { screen, dayId } = app.route, address = [app.trip?.id, screen, dayId].join('/'), kind = screen === 'trips' ? 'trips' : wide.matches ? 'wide' : 'tall';
+  const same = shown === address && frame.kind === kind, key = same && root.contains(document.activeElement) ? document.activeElement.dataset.key : null, at = same ? frame.scroll.scrollTop : 0;
+  if (shown !== address) { closeAllPanels(); if (shown) hideToast(); }
+
+  part = SCREENS[screen].render();
+  if (!same) frame = build(kind, screen);
+  frame.body.replaceChildren(...list(part.body));
+  if (frame.top) {
+    frame.title.textContent = app.trip.name;
+    frame.top.replaceChildren(...list([['cities', 'day', 'ideas'].includes(screen) && planParts(screen), part.top]));
+    frame.foot.replaceChildren(...list(kind === 'wide' ? part.foot : null));
+    if (part.map && (kind === 'wide' || !part.wideMap)) {
+      if (map.el.parentElement !== frame.map) frame.map.replaceChildren(map.el);
+      map.look();
+      map.show(part.map, !same);
+    } else frame.map.replaceChildren();
   }
   root.dataset.screen = screen;
-  const now = root.querySelector('.scroll');
-  if (scroll) now.scrollTop = scroll;
+  if (at) frame.scroll.scrollTop = at;
   if (key) root.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   document.title = app.trip ? app.trip.name + ' · Friendly Planner' : 'Friendly Planner';
-  part.ready?.();
   shown = address;
   redrawPanels();
 }
+const list = x => [x].flat(Infinity).filter(Boolean);
 
 app.say = (text, { undo } = {}) => toast(text, undo && app.canUndo ? [['Undo', () => app.undo()]] : []);
 app.sayUnsaved = () => stickyToast('Not saved. Your change is still on screen.', [['Try again', () => app.retry()], ['Back up now', () => backUp([app.trip])]]);
 app.saySaved = () => { clearSticky(); toast('Saved.'); };
 app.on(draw);
+app.on(findZones);
 wide.addEventListener('change', draw);
 
 try {

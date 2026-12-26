@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../../js/model/commands.js';
 import { checkTrip } from '../../js/model/record.js';
-import { japan, booked, booking, place } from '../fixtures/japan.mjs';
+import { japan, booked, booking, place, NOW } from '../fixtures/japan.mjs';
 
 const LATER = '2026-12-27T10:00:00.000Z';
 const go = (t, name, args) => { const r = run(t, name, args, LATER); assert.deepEqual(checkTrip(r.trip), [], name); return r.trip; };
@@ -123,4 +123,10 @@ test('a ticket that arrives before it leaves is refused, counting time zones', (
 test('saving a route time or a time zone is not an Undo step', () => {
   assert.equal(run(japan(), 'saveRoute', { key: 'k', mins: 5, km: 1, at: LATER }, LATER).silent, true);
   assert.equal(run(japan(), 'setZone', { cityId: 'tokyo', tz: 'Asia/Seoul' }, LATER).silent, true);
+});
+
+test('a place can get a new position on the map', () => {
+  const { trip, note } = run(japan(), 'setItemPosition', { itemId: 'ueno', lat: 35.7, lon: 139.7 }, NOW), i = trip.items.find(x => x.id === 'ueno');
+  assert.deepEqual([i.place.lat, i.place.lon, i.place.name, note], [35.7, 139.7, 'Ueno Park', 'Ueno Park has a new position.']);
+  assert.throws(() => run(japan(), 'setItemPosition', { itemId: 'ueno', lat: 'x', lon: 1 }, NOW), /position/);
 });

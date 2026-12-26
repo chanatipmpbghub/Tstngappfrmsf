@@ -122,15 +122,18 @@ class App {
 
   // ---- Changing the trip ----
 
-  /** Runs a command, shows the result at once, saves it, then says so. Throws words for the person. */
-  async act(name, args) {
+  /**
+   * Runs a command, shows the result at once, saves it, then says so. Throws words for the person.
+   * @param {(before: object, after: object) => string|null|false} [more] Words to add to the message.
+   */
+  async act(name, args, more) {
     const before = this.trip, r = run(before, name, args, this.now());
     if (r.same) return;
     this.trip = r.trip;
     if (!r.silent) this.#history.push(before, r.note);
     this.emit();
     const saved = await this.#save({ before, after: r.trip, redo: t => run(t, name, args, this.now()).trip, why: KEEP_BEFORE[name] });
-    if (saved && !r.silent) this.say(r.note + this.#check(newConflicts(before, r.trip)), { undo: true });
+    if (saved && !r.silent) this.say(r.note + (more?.(before, r.trip) || '') + this.#check(newConflicts(before, r.trip)), { undo: true });
   }
 
   #check(list) { return list.length ? ` Check your booking: ${list.map(c => c.name).join(', ')}.` : ''; }

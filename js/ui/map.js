@@ -14,11 +14,12 @@ const colourOf = n => getComputedStyle(document.documentElement).getPropertyValu
 /**
  * @typedef {{ id: string, n?: number, name: string, lat: number, lon: number, colour: number, faded?: boolean }} Pin With n a numbered stop, without it a dot with its name.
  * @param {{ onTap: (id: string) => void, patience?: number }} options patience: how long to wait for the streets, in milliseconds
- * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[] }, fresh?: boolean): void, look(): void, destroy(): void }}
+ * @returns {{ el: HTMLElement, show(data: { points: Pin[], lines: { colour: number, dotted?: boolean, ids: string[] }[], aim?: { lat, lon, zoom } }, fresh?: boolean): void, centre(): { lat, lon }|null, look(): void, destroy(): void }}
  */
 export function createMap({ onTap, patience = 8000 }) {
   const note = h('p', { class: 'map-note', role: 'status', hidden: true }), live = h('div', { class: 'map-live' }), drawn = h('div', { class: 'map-drawn' });
-  const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live));
+  const empty = h('p', { class: 'map-empty', hidden: true }, 'Places you add appear here.');
+  const el = h('div', { class: 'map', 'data-mode': 'drawn' }, note, h('div', { class: 'map-frame', role: 'group', 'aria-label': 'Map' }, drawn, live, empty));
   let map = null, gl = null, ready = false, markers = [], data = { points: [], lines: [] }, fitted = '', dark = null, timer, failedAt = -Infinity, starting = false, over = false;
 
   const pin = (p, step = 0) => h('button', { type: 'button', class: 'pin' + (p.n ? '' : ' dot') + (p.faded ? ' faded' : ''), 'aria-label': p.n ? `${p.n}, ${p.name}` : p.name, style: { '--pin': `var(--city-${p.colour})`, '--step': step }, onClick: () => onTap(p.id) },
@@ -81,7 +82,7 @@ export function createMap({ onTap, patience = 8000 }) {
   }
 
   async function start() {
-    if (map || starting || over || !data.points.length) return;
+    if (map || starting || over || !(located(data.points).length || data.aim)) return;
     if (navigator.onLine === false) { useDrawn(OFFLINE); return; }
     if (Date.now() - failedAt < AGAIN) return;
     starting = true;
@@ -91,8 +92,8 @@ export function createMap({ onTap, patience = 8000 }) {
       gl = await load();
       if (over || !starting) return;
       dark = isDark();
-      const c = located(data.points)[0] ?? { lon: 0, lat: 0 };
-      map = new gl.Map({ container: live, style: STYLE[dark ? 'dark' : 'light'], center: [c.lon, c.lat], zoom: 11, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false }, fadeDuration: 0 });
+      const c = located(data.points)[0] ?? data.aim;
+      map = new gl.Map({ container: live, style: STYLE[dark ? 'dark' : 'light'], center: [c.lon, c.lat], zoom: c.zoom ?? 11, maxZoom: 18, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: false }, fadeDuration: 0 });
       map.touchZoomRotate.disableRotation();
       map.keyboard.disableRotation();
       map.on('error', e => { if (!ready) fail(e.error); });
@@ -128,7 +129,9 @@ export function createMap({ onTap, patience = 8000 }) {
 
   function fit(points) {
     const key = points.map(p => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).sort().join(' ');
-    if (!points.length || key === fitted || !live.clientWidth) return;
+    if (!live.clientWidth) return;
+    if (!points.length && data.aim && fitted !== 'aim') { fitted = 'aim'; map.resize(); map.jumpTo({ center: [data.aim.lon, data.aim.lat], zoom: data.aim.zoom }); }
+    if (!points.length || key === fitted) return;
     fitted = key;
     const x = points.map(p => p.lon), y = points.map(p => p.lat), edge = Math.min(56, live.clientHeight / 4);
     map.resize();
@@ -148,8 +151,11 @@ export function createMap({ onTap, patience = 8000 }) {
     show(next, fresh) {
       data = next;
       if (fresh) fitted = '';
+      empty.hidden = !!(located(data.points).length || data.aim);
       if (ready) paint(); else { draw(); start(); }
     },
+    /** The middle of the map, when the streets are shown. */
+    centre() { if (!ready) return null; const { lat, lng } = map.getCenter().wrap(); return { lat, lon: lng }; },
     /** The appearance changed. */
     look() {
       if (map && dark !== isDark()) { dark = isDark(); map.setStyle(STYLE[dark ? 'dark' : 'light'], { diff: false }); } else if (!ready) draw();

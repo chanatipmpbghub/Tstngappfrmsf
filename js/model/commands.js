@@ -115,6 +115,14 @@ export const COMMANDS = {
     return `${place.name} added for 1 night.` + settle(t);
   },
 
+  /** A city that was typed without internet gets its real position. */
+  setCityPlace(t, { cityId, place }) {
+    const c = city(t, cityId);
+    c.place = newPlace({ ...place, id: c.place.id });
+    c.tz = null;
+    return `${place.name} is on the map now.`;
+  },
+
   setNights(t, { cityId, nights }) {
     need(Number.isInteger(nights) && nights >= 1 && nights <= 365, 'A city needs at least one night');
     const c = city(t, cityId);
@@ -199,6 +207,13 @@ export const COMMANDS = {
     const kept = dropLooseJourneys(t);
     if (i.booking.state === 'booked') kept.unshift(i.place.name);
     return `${i.place.name} removed.` + notCancelled(kept);
+  },
+
+  setItemPosition(t, { itemId, lat, lon }) {
+    need(Math.abs(lat) <= 90 && Math.abs(lon) <= 180, 'Not a position');
+    const i = item(t, itemId);
+    Object.assign(i.place, { lat, lon });
+    return `${i.place.name} has a new position.`;
   },
 
   setMins(t, { itemId, mins }) {

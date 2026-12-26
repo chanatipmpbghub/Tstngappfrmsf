@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conflicts, newConflicts, totals, status, countdown, backupDue, tripView } from '../../js/schedule/summary.js';
+import { conflicts, newConflicts, totals, status, countdown, backupDue, tripView, furtherFromNextStop } from '../../js/schedule/summary.js';
 import { run } from '../../js/model/commands.js';
 import { createTrip } from '../../js/model/record.js';
 import { japan, booked, booking, place, everyCommand, NOW } from '../fixtures/japan.mjs';
@@ -107,4 +107,13 @@ test('after every command the dates in cities, days and range agree', () => {
 test('two bookings with the same name are two conflicts', () => {
   const t = with_(japan, x => { x.items.push({ ...x.items.find(i => i.id === 'sky'), id: 'sky2', place: place('p44', 'Shibuya Sky', 35.6585, 139.7022), booking: booking('booked') }); });
   assert.equal(conflicts(go(t, 'setStart', { date: '2027-04-03' })).length, 2);
+});
+
+test('a new hotel much further from the first place of the next morning is named', () => {
+  const t = booked(), far = structuredClone(t), near = structuredClone(t);
+  Object.assign(far.stays.find(s => s.cityId === 'kyoto').place, { lat: 34.9, lon: 135.7 });
+  Object.assign(near.stays.find(s => s.cityId === 'kyoto').place, { lat: 35.0, lon: 135.77 });
+  assert.deepEqual(furtherFromNextStop(t, far, 'kyoto'), { km: 10, name: 'Kinkaku-ji' }); // d5 is the day of arrival, so the first morning is d6
+  assert.equal(furtherFromNextStop(t, near, 'kyoto'), null);
+  assert.equal(furtherFromNextStop(t, far, 'hakone'), null);
 });

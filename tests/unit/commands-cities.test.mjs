@@ -198,3 +198,9 @@ test('a removed day takes the journey to its day trip with it, and names a booke
     assert.match(r.note, /Kintetsu 1 is not cancelled/, name);
   }
 });
+
+test('a city typed without a position can be found on the map later, and keeps its places', () => {
+  const t = japan(), { trip, note } = run(t, 'setCityPlace', { cityId: 'kyoto', place: { name: 'Kyoto', lat: 35.01, lon: 135.76, source: 'photon' } }, NOW), c = trip.cities[2];
+  assert.deepEqual([c.id, c.place.id, c.place.lat, c.tz, note], ['kyoto', 'p-kyoto', 35.01, null, 'Kyoto is on the map now.']);
+  assert.equal(trip.items.length, t.items.length);
+});

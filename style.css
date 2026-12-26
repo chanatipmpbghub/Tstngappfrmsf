@@ -76,7 +76,7 @@ button:disabled { opacity: .45; cursor: default; }
 .segments { display: flex; background: var(--well); border-radius: .75rem; padding: 3px; }
 .segment { flex: 1; min-width: 0; min-height: 44px; border-radius: .625rem; font-size: .9375rem; font-weight: 600; text-align: center; padding: .25rem .375rem; }
 .segment[aria-pressed="true"] { background: var(--card); }
-.fill > .segments, .side > .segments { margin: .125rem 1.25rem .75rem; flex: none; }
+
 
 /* Cards and lists */
 .card { background: var(--card); border-radius: 1rem; }
@@ -176,3 +176,45 @@ dialog.panel::backdrop { background: var(--shade); }
 .pin.faded { opacity: .4; }
 .map .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--card) 80%, transparent); font-size: 11px; color: var(--text); }
 .map .maplibregl-ctrl-attrib a { color: inherit; }
+
+/* Plan, Cities */
+.sort { position: relative; }
+.city { display: flex; flex-direction: column; gap: .625rem; background: var(--card); }
+.city-head { display: flex; align-items: center; gap: .25rem; flex-wrap: wrap; }
+.grip { width: 44px; height: 44px; margin: 0 -.5rem 0 -.75rem; display: flex; align-items: center; justify-content: center; color: var(--edge); cursor: grab; touch-action: none; flex: none; }
+.city-name { flex: 1 1 6.5rem; display: flex; align-items: center; justify-content: space-between; gap: .25rem; min-width: 0; }
+.city-name > span { min-width: 0; }
+.city-name > .icon { color: var(--quiet); }
+.city-title { display: flex; align-items: center; gap: .5rem; font-size: 1.1875rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.city-name small { display: block; }
+.dot-mark { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--pin); }
+.stepper { display: flex; align-items: center; margin-left: auto; }
+.step { width: 44px; background: var(--soft); color: var(--main); border-radius: .75rem; font-size: 1.375rem; font-weight: 600; text-align: center; line-height: 1; flex: none; }
+.step-value { min-width: 4.1rem; text-align: center; font-size: .9375rem; font-weight: 600; }
+.inset { display: flex; justify-content: space-between; align-items: center; gap: .75rem; width: 100%; background: var(--back); border-radius: .75rem; padding: .5rem .75rem; font-size: .9375rem; }
+.inset > span { min-width: 0; overflow-wrap: anywhere; }
+.inset b { flex: none; font-size: .8125rem; font-weight: 600; color: var(--main); }
+.inset b.danger { color: var(--warn); }
+.way { display: flex; align-items: center; gap: .625rem; width: 100%; padding: .25rem .875rem; font-size: .9375rem; color: var(--quiet); }
+.dragging { position: relative; z-index: 3; box-shadow: 0 .75rem 2rem rgb(0 0 0 / .22); opacity: .95; }
+.sorting { user-select: none; -webkit-user-select: none; }
+.sorting .way { visibility: hidden; }
+.drop-line { position: absolute; left: .5rem; right: .5rem; height: 3px; border-radius: 2px; background: var(--main); margin: 0 !important; pointer-events: none; z-index: 2; }
+
+/* Search */
+.search { display: flex; align-items: center; gap: .5rem; background: var(--well); border-radius: .75rem; padding: 0 .75rem; color: var(--quiet); }
+.search input { flex: 1; min-width: 0; min-height: 2.75rem; border: 0; background: none; color: var(--text); font-size: max(1rem, 16px); appearance: none; }
+.search input:focus-visible { outline: none; }
+.search:focus-within { outline: 3px solid var(--main); outline-offset: 2px; }
+.tall { min-height: min(24rem, 55dvh); align-content: start; }
+.waiting { height: 4.25rem; background: var(--well); animation: breathe 1.2s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .45; } }
+
+/* Moving the map under a pin */
+.aim { position: relative; border-radius: 1rem; overflow: hidden; }
+.aim .map-frame { height: 16rem; }
+.aim-pin { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -26px 0 0 -13px; background: var(--main); border: 3px solid var(--card); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); transform-origin: center; pointer-events: none; }
+.map-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--quiet); text-align: center; padding: 1rem; }
+.map-slot, .foot, .top { flex: none; }
+.map-side .map-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.top > .segments { margin: .125rem 1.25rem .75rem; }

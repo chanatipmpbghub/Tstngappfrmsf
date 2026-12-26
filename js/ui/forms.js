@@ -20,6 +20,23 @@ export const pickBox = (label, value, options, props = {}) => {
   return field(label, select);
 };
 
+/**
+ * A row of choices, of which one is on. `.value` is the one chosen.
+ * @param {(value: string) => void} [onPick] called when the person chooses
+ */
+export function segments(label, options, value, onPick) {
+  const buttons = options.map(([v, text]) => h('button', { type: 'button', class: 'segment', 'data-key': label + v, 'aria-pressed': String(v === value), onClick: () => {
+    if (row.value === v) return;
+    row.value = v;
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i][0] === v)));
+    row.dispatchEvent(new Event('input', { bubbles: true }));
+    onPick?.(v);
+  } }, text));
+  const row = h('div', { class: 'field', role: 'group', 'aria-label': label }, h('span', {}, label), h('div', { class: 'segments' }, buttons));
+  row.value = value;
+  return row;
+}
+
 /** Minutes after midnight, or null when the box is empty. */
 export const timeOf = input => { const m = /^(\d\d):(\d\d)/.exec(input.value); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 export const dateOf = input => input.value || null;
