@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; manifest-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org https://photon.komoot.io https://overpass-api.de https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com https://en.wikipedia.org https://valhalla1.openstreetmap.de https://api.open-meteo.com https://api.frankfurter.dev">
-<title>Friendly Planner</title>
-<meta name="description" content="A calm trip planner for iPhone and iPad.">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Friendly Planner is closed</title>
 <link rel="icon" type="image/png" href="icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Friendly Planner">
-<meta name="theme-color" content="#F5F4F1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#121413" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="goodbye.css">
 </head>
 <body>
-<div id="app"></div>
-<script type="module" src="js/main.js"></script>
+<main>
+<h1>Friendly Planner is closed</h1>
+<p id="say" role="status">Looking at what is left on this device…</p>
+<section id="trips" hidden>
+<button id="copy" type="button">Copy the text</button>
+<pre id="text" tabindex="0"></pre>
+<button id="remove" type="button"></button>
+</section>
+<p id="icon" hidden>If it is on your Home Screen: touch and hold its icon, then delete it.</p>
+</main>
+<script type="module" src="goodbye.js"></script>
 </body>
 </html>
